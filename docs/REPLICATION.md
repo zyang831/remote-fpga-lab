@@ -2,21 +2,45 @@
 
 Start here. Details live in `docs/guides/`. Files that cannot be published are listed with hashes in `NOT_INCLUDED.md`; every such file has a rebuild path below. Secrets are never in this repository: see "Secrets".
 
+The replication has two parts. Follow them in order; each step lists every guide it uses, and you need no other guide.
+- **Part 1: CoreDLA enablement and remote programming.** The board runs CoreDLA inference and accepts new bitstreams and models over the network (Mender OTA). Ends with the checks in section 3.
+- **Part 2 (optional): the remote lab with cameras.** Lab backend, web UI, camera live view and the paper's measurements, built on top of Part 1.
+
 ## 1. What you need
-Hardware: Terasic DE25-Nano (Agilex 5), microSD (32 GB or more), USB or MIPI camera as in the guides, lab PC (we used an i9-14900K, 62 GB, Ubuntu 24.04), Ethernet cable (direct link works; the Mender server is reached over Tailscale).
+Hardware: Terasic DE25-Nano (Agilex 5), microSD (32 GB or more), USB or MIPI camera as in the guides (Part 2 only), lab PC (we used an i9-14900K, 62 GB, Ubuntu 24.04), a network uplink for the board (see "Board network" below; the Mender server is reached over Tailscale).
 Licensed tools you obtain yourself: Quartus Prime Pro 25.3.1, Altera FPGA AI Suite 2025.3.1 (includes OpenVINO 2024.6 runtime and the Yocto SDK recipe), Terasic DE25-Nano resource package. Public: Mender server and client 5.1.0, Tailscale, Docker, Python 3.12.
 Versions measured: see `evidence/data/env.md`.
 
-## 2. Build order
+## 2. Part 1: build order
 1. **Fabric design.** Follow `docs/guides/DE25_COREDLA_RUNBOOK.md` Phase 1: take the Terasic GHRD, add the CoreDLA IP, camera front end and mSGDMA with `hardware/scripts/*.tcl` and `hardware/custom_ip/`, compile in Quartus. Output: `*.core.rbf` plus device-tree overlay `.dtbo` (sources in `board/overlay_*.dts`). Our design's file hashes: `NOT_INCLUDED.md`.
 2. **SD image.** `docs/guides/SDCARD_IMAGE_GUIDE.md` and `STEP2_BSP_BUILD_GUIDE.md`; kernel patches in `bringup/patches/`, mSGDMA user-IO kernel module in `bringup/kernel-module/`, u-boot scripts in `bringup/boot/`.
 3. **Runtime and model compiler.** `STEP3_RUNTIME_BUILD_GUIDE.md`, `YOCTO_SDK_BUILD_GUIDE.md`, then `dla-server/build.sh` (cross-compiles the inference server; needs the runtime package from step 3). The MMD patch against the vendor runtime is not published: apply the change described in RUNBOOK Phase 3 ("MMD: no device").
 4. **Models.** `models/fruit-v1` and `models/flag` hold the OpenVINO IR (ResNet-18 weights, 16 and 31 classes) and `categories.txt`. Compile to the DLA with the AI Suite compiler (`artifacts/build-model.sh`, arch `AGX5_Small_k16c16_sb20480`, see NOT_INCLUDED.md). To train your own: `training/README.md`, `training/train.py`, `training/export.py`.
 5. **Board services.** Copy `board/` units and scripts as in `STEP4_INFERENCE_GUIDE.md` and `board/board_setup.sh`: `coredla-fpga`, `dla-server`, `dla-watchdog`, Mender update modules `coredla-model`, `coredla-runtime`, `fpga-reconfig`, `mender.conf` (set your server URL).
-6. **Mender + Tailscale.** `docs/guides/MENDER_OTA_TAILSCALE_GUIDE.md` (server, tenant-less open-source setup, client config, Tailscale auth keys). Build the first artifacts with `artifacts/deploy.sh`, `build-model.sh`.
+6. **Mender + Tailscale.** `docs/guides/MENDER_OTA_TAILSCALE_GUIDE.md` Parts 1 to 3 (server, tenant-less open-source setup, client config, Tailscale auth keys). Build the first artifacts with `artifacts/deploy.sh`, `build-model.sh`.
+
+### Board network
+The board needs internet access (package installs, Tailscale). Two ways:
+- **USB Wi-Fi dongle (AIC8800D80):** `docs/guides/STEP5_WIFI_DONGLE_GUIDE.md`, "Quick path". This is the path verified end to end.
+- **Ethernet** to a router with DHCP. Not verified in the end-to-end run.
+
+## 3. Part 1: checks
+Part 1 is replicated when all six pass. Build hashes are compared with `NOT_INCLUDED.md` for information only; a different hash is not a failure.
+1. **Boot:** the serial console reaches a login prompt; the DLA overlay is applied and the DLA `/dev/uio*` devices exist.
+2. **Runtime:** `dla_benchmark` completes on the board as in RUNBOOK Phase 4 and reports an IP clock of about 100 MHz.
+3. **Inference:** with the flag model live, `evidence/analyze_flags.py board`, then `compare` against `evidence/data/D5-flag/board.csv`: top-1 agreement at least 108/110, top-1 accuracy 0.718 ± 0.02.
+4. **Remote model change:** a Mender deployment of the flag model (`coredla-model`) to a board running fruit succeeds and the board's live model becomes flag.
+5. **Remote bitstream change:** a Mender `fpga-reconfig` deployment to a GHRD-derived design and back to the CoreDLA design both succeed; check 3 passes again afterwards.
+6. **Stability:** `systemctl is-active dla-server` is active and stays active for 10 minutes (we saw a crash loop every ~49 s, "inference on FPGA did not complete"; redeploying the model, which also reprograms the fabric, fixed it; cause not isolated, see `evidence/data/journal-*.txt`). The board also shows up as a device in Mender.
+
+## 4. Part 2 (optional): lab backend and cameras
 7. **Lab backend.** `backend/`: Python 3.12 venv, `pip install fastapi uvicorn httpx python-multipart pillow`, copy `lab-backend.env.example` to `lab-backend.env`, fill it, install `lab-backend.service` (edit paths/user). Tests: `pytest backend/test_main.py`. Web UI is served by the backend on port 8000.
 
-## 3. Reproduce the measurements
+Checks:
+- `curl localhost:8000/session/model` returns the model name and categories.
+- A model switch via the web UI finishes in about 25-30 s on a direct link (median 27.2 s, n=40; see `evidence/data/D2b-summary.md`).
+
+### Reproduce the measurements
 `evidence/` holds the exact scripts and our per-run CSVs and summaries (`evidence/data/`). Run the scripts from `evidence/` with the backend up and the board on the fruit classifier. Python 3.12 with `requests`; the scripts that talk to Mender (`run_D4.py`, `run_D8.py`) also import `httpx` from the backend's virtualenv (`PYTHONPATH=<backend venv>/lib/python3.12/site-packages`). Set `BOARD_SUDO` (board sudo password, never stored) for the scripts that stop services or restore the board. Edit the machine-specific paths at the top of each script (`/home/<user>/...`).
 
 | experiment | script | our results |
@@ -41,11 +65,6 @@ Versions measured: see `evidence/data/env.md`.
 | crash loop: restarts per day, first-crash and repair journal excerpts | `journalctl -u dla-server` on the board | `data/dla-server-restarts-per-day.txt`, `data/journal-first-crash-2026-10-03.txt`, `data/journal-repair-2026-10-15.txt`, `data/post-repair-journal-check.txt` |
 
 The bitstream paths in `run_D2.py`/`run_D3.py` point at our `.core.rbf` files; use your own designs (hashes of ours: `NOT_INCLUDED.md`). `run_D8.py stall` needs `sudo tc` on the lab PC's interface to the board and removes the throttle on exit. Expect your numbers to differ with network, board and Mender poll interval (5 s here); compare medians and ranges, not single runs. The earlier single-trial figures are in `docs/guides/PAPER_RESULTS_REPLICATION_GUIDE.md`.
-
-## 4. Sanity checks
-- Board shows up as a device in Mender; `systemctl is-active dla-server` is active and stays active for 10 minutes (we saw a crash loop every ~49 s, "inference on FPGA did not complete"; redeploying the model, which also reprograms the fabric, fixed it; cause not isolated, see `evidence/data/journal-*.txt`).
-- `curl localhost:8000/session/model` returns the model name and categories.
-- A model switch via the web UI finishes in about 25-30 s on a direct link (median 27.2 s, n=40; see `evidence/data/D2b-summary.md`).
 
 ## 5. Secrets and local settings (not in the repository)
 - `backend/lab-backend.env`: Mender URL, account, password, device ID. Template: `backend/lab-backend.env.example`.
