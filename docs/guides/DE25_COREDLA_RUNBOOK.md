@@ -178,18 +178,21 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
     instantiation must have **no** `mm_read_burstcount` / `mm_write_burstcount` ports,
     `csr_address` width 3, `descriptor_slave_writedata` 256-bit, `mm_read`/`mm_write` data
     256-bit with 32-bit addresses.
-    Gotcha: `qsys-generate` has hung twice at 549 bytes of output at 0 % CPU (wedged JVM).
-    Kill orphaned `qsys-generate`/`java` processes — they also block "Run task: IP Generation"
-    inside a later `quartus_sh` run. If the previously emitted HDL already checks out, skip
-    regeneration.
+    Gotcha: `qsys-generate` (and `qsys-script` in steps 9 and 13) can hang at 0 % CPU (wedged
+    JVM; seen with the network saturated). Kill orphaned `qsys-generate`/`qsys-script`/`java`
+    processes — they also block "Run task: IP Generation" inside a later `quartus_sh` run —
+    then move `dni/` aside as in step 17 before re-running, or the re-run fails with
+    `Error: Unknown device part A5EB013BB23BE4SCS`. If the previously emitted HDL already
+    checks out, skip regeneration.
 16. Confirm the built IRQ mapping in `qsys_top/synth/qsys_top.v` and
     `qsys_top/altera_irq_mapper_2001/synth/*.sv`: `sender_irq[0]=dipsw_pio`,
     `[1]=button_pio`, `[2]=dla.irq_level`, `[3]=coredla_msgdma`.
-17. If a previous compile left a stale Quartus Pro database, move `dni/` aside (do not delete)
-    and let it regenerate.
+17. If a previous compile or a killed Platform Designer run left a stale Quartus Pro database,
+    move `dni/` aside (do not delete) and let it regenerate: `mv dni dni.stale`.
     Gotcha: a stale `dni/` pointing at a deleted `qdb/` aborts the compile before any stage
     with `Error (22912) … DDM_T::verify_token : Cannot identify the client`.
-18. If you cleared build state with `rm -rf`, restore `tmp-clearbox/`: `git checkout -- tmp-clearbox`.
+18. Only if your project folder is a git repository (the step 2 copy is not): if you cleared
+    build state with `rm -rf`, restore `tmp-clearbox/`: `git checkout -- tmp-clearbox`.
     Gotcha: unlike `qdb/`, `db/` and `incremental_db/`, `tmp-clearbox/` (78 `.tdf` files) is
     tracked in git and not gitignored; deleting it makes the DDM error above instant.
 19. ```bash
