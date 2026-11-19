@@ -32,7 +32,7 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
 3. The project must live at exactly `/home/<user>/quartus_projects/CoreDLA_GHRD`: step 11 makes `IP_SEARCH_PATHS` in `golden_top.qsf` absolute (`"/home/<user>/quartus_projects/CoreDLA_GHRD/ip/coredla_ip/**/*;/home/<user>/quartus_projects/CoreDLA_GHRD/ip/**/*;hps_subsys/ip/hps_subsys/**/*"`). The Terasic copy still has only `hps_subsys/ip/hps_subsys/**/*`; that is expected until step 11.
 4. ```bash
    export QUARTUS_ROOTDIR=/home/<user>/altera_pro/25.3.1/quartus
-   export PATH=$QUARTUS_ROOTDIR/bin:$PATH
+   export PATH=$QUARTUS_ROOTDIR/bin:$QUARTUS_ROOTDIR/../qsys/bin:$PATH
    source /opt/intel/openvino_2024/setupvars.sh
    source /opt/altera/fpga_ai_suite_2025.3.1/dla/setupvars.sh
    ```
@@ -72,50 +72,72 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
    and its documentation; without this edit the DLA reads/writes physical `0x0` instead of
    the DDR carveout. `WINDOW_BASE` must stay equal to the devicetree `mem_start` (Phase 3
    step 3) and to `dla_mmd_get_ddr_size_per_instance()`'s base (Phase 3 step 9).
-8. Open `qsys_top.qsys` in Platform Designer (`qsys-edit qsys_top.qsys`) and add:
-   - `altera_ai_ip` instance named `dla`, `ARCH_OPTION = AGX5_Small_NoSoftmax_AGX5`
-   - `address_span_extender_axi_256` instance named `address_span_extender_axi_256_0`
-9. Wire, in Platform Designer:
-   - `dla` `dla_clk` / `ddr_clk` / `irq_clk` → `clk_100` (100 MHz; the DLA gets no PLL of its own)
-   - `dla_resetn` ← `rst_in`
-   - `dla.csr_axi` → `subsys_hps.lwhps2fpga`, base `0x00020000`, size `0x800` (phys `0x2002_0000`)
-   - `dla.ddr_axi` → `address_span_extender_axi_256_0.s0` (`0x0`–`0xFFFF_FFFF`)
-   - `address_span_extender_axi_256_0.m0` → `subsys_hps.f2sdram_adapter_axi4_sub`
-   - `dla.irq_level` → `subsys_hps.f2h_irq0_in` line 2
-10. `ip/qsys_top/ocm.ip`: change `memorySize` `262144` → `32768`; keep the original as
-    `ip/qsys_top/ocm.ip.pre-shrink`.
+8. Create `add_coredla_dla.tcl` in the project root with exactly:
+   ```tcl
+   package require -exact qsys 25.3
+   load_system qsys_top.qsys
+   add_instance dla altera_ai_ip
+   set_instance_parameter_value dla {ARCH_OPTION} {AGX5_Small_NoSoftmax_AGX5}
+   add_instance address_span_extender_axi_256_0 address_span_extender_axi_256
+   add_connection clk_100.out_clk dla.dla_clk
+   add_connection clk_100.out_clk dla.ddr_clk
+   add_connection clk_100.out_clk dla.irq_clk
+   add_connection clk_100.out_clk address_span_extender_axi_256_0.clock
+   add_connection rst_in.out_reset dla.dla_resetn
+   add_connection rst_in.out_reset address_span_extender_axi_256_0.reset
+   add_connection subsys_hps.lwhps2fpga dla.csr_axi
+   set_connection_parameter_value subsys_hps.lwhps2fpga/dla.csr_axi baseAddress {0x00020000}
+   add_connection dla.ddr_axi address_span_extender_axi_256_0.s0
+   set_connection_parameter_value dla.ddr_axi/address_span_extender_axi_256_0.s0 baseAddress {0x0}
+   add_connection address_span_extender_axi_256_0.m0 subsys_hps.f2sdram_adapter_axi4_sub
+   set_connection_parameter_value address_span_extender_axi_256_0.m0/subsys_hps.f2sdram_adapter_axi4_sub baseAddress {0x0}
+   add_connection subsys_hps.f2h_irq0_in dla.irq_level
+   set_connection_parameter_value subsys_hps.f2h_irq0_in/dla.irq_level irqNumber {2}
+   save_system
+   ```
+9. Run it (same shell as step 4):
+   ```bash
+   qsys-script --quartus-project=golden_top --rev=golden_top \
+     --search-path="ip/coredla_ip/**/*,ip/**/*,hps_subsys/ip/hps_subsys/**/*,\$" --script=add_coredla_dla.tcl
+   ```
+   What it builds: the DLA clocks from `clk_100` (100 MHz; the DLA gets no PLL of its own),
+   its CSR at `0x00020000` on the lightweight bridge (size `0x800`, phys `0x2002_0000`), its
+   DDR master through the address span extender into `subsys_hps.f2sdram_adapter_axi4_sub`,
+   and its interrupt on `f2h_irq0_in` line 2. Success: the command ends without `Error` and
+   `grep -c "address_span_extender_axi_256_0\|altera:end=\"dla\." qsys_top.qsys` prints a non-zero count.
+   Gotcha: `add_connection a b baseAddress X` is not a valid shorthand; Platform Designer prints
+   `Extra arguments ignored` and leaves the address unset. Always use `set_connection_parameter_value`.
+10. Shrink the on-chip memory (OCM), keeping the original:
+    ```bash
+    cp ip/qsys_top/ocm.ip ip/qsys_top/ocm.ip.pre-shrink
+    sed -i '/parameterId="memorySize"/,/<\/ipxact:parameter>/ s#<ipxact:value>262144</ipxact:value>#<ipxact:value>32768</ipxact:value>#' ip/qsys_top/ocm.ip
+    grep -A3 'parameterId="memorySize"' ip/qsys_top/ocm.ip | grep -c '>32768<'   # must print 1
+    ```
     Gotcha: the base GHRD already consumes 358/358 M20K, so the fitter fails with no M20K left
     before the DLA is even placed. The OCM is a JTAG/h2f debug scratchpad — no CoreDLA path
     touches it — and shrinking it frees 112 blocks.
-11. `golden_top.qsf`: set `IP_SEARCH_PATHS` as in step 3 and add `IP_FILE` entries for
-    `ip/qsys_top/qsys_top_address_span_extender_axi_256_0.ip` and
-    `ip/qsys_top/qsys_top_ai_ip_0.ip`. Device stays `A5EB013BB23BE4SCS`, family `Agilex 5`,
-    top entity `golden_top`. Do not add DLA-specific SDC — `ghrd_timing.sdc` and `jtag.sdc`
-    are unchanged and sufficient.
-12. Create `add_coredla_msgdma.tcl` in the project root with exactly:
-    ```tcl
-    package require -exact qsys 25.3
-    load_system qsys_top.qsys
-    add_instance coredla_msgdma altera_msgdma
-    set_instance_parameter_value coredla_msgdma {MODE} {0}
-    set_instance_parameter_value coredla_msgdma {DATA_WIDTH} {256}
-    set_instance_parameter_value coredla_msgdma {ENHANCED_FEATURES} {1}
-    set_instance_parameter_value coredla_msgdma {RESPONSE_PORT} {2}
-    set_instance_parameter_value coredla_msgdma {BURST_ENABLE} {0}
-    set_instance_parameter_value coredla_msgdma {STRIDE_ENABLE} {0}
-    set_instance_parameter_value coredla_msgdma {MAX_BYTE} {1048576}
-    set_instance_parameter_value coredla_msgdma {DATA_FIFO_DEPTH} {64}
-    set_instance_parameter_value coredla_msgdma {DESCRIPTOR_FIFO_DEPTH} {128}
-    set_instance_parameter_value coredla_msgdma {TRANSFER_TYPE} {Unaligned Accesses}
-    add_connection clk_100.out_clk coredla_msgdma.clock
-    add_connection rst_in.out_reset coredla_msgdma.reset_n
-    add_connection subsys_hps.lwhps2fpga coredla_msgdma.csr              baseAddress 0x00021000
-    add_connection subsys_hps.lwhps2fpga coredla_msgdma.descriptor_slave baseAddress 0x00021020
-    add_connection coredla_msgdma.mm_read  subsys_hps.f2sdram_adapter_axi4_sub baseAddress 0x0
-    add_connection coredla_msgdma.mm_write subsys_hps.f2sdram_adapter_axi4_sub baseAddress 0x0
-    add_connection subsys_hps.f2h_irq0_in coredla_msgdma.csr_irq         irqNumber 3
-    save_system
+11. Point `golden_top.qsf` at the new IP (sets `IP_SEARCH_PATHS` as in step 3):
+    ```bash
+    P=/home/$USER/quartus_projects/CoreDLA_GHRD
+    sed -i "s#^set_global_assignment -name IP_SEARCH_PATHS .*#set_global_assignment -name IP_SEARCH_PATHS \"$P/ip/coredla_ip/**/*;$P/ip/**/*;hps_subsys/ip/hps_subsys/**/*\"#" golden_top.qsf
+    echo "set_global_assignment -name IP_FILE ip/qsys_top/qsys_top_coredla_msgdma.ip" >> golden_top.qsf
+    grep -n "IP_SEARCH_PATHS\|qsys_top_dla\|address_span\|coredla_msgdma" golden_top.qsf
     ```
+    Success: the absolute `IP_SEARCH_PATHS` line and exactly one `IP_FILE` line each for
+    `qsys_top_dla.ip`, `qsys_top_address_span_extender_axi_256_0.ip` (both added by step 9)
+    and `qsys_top_coredla_msgdma.ip`.
+    Device stays `A5EB013BB23BE4SCS`, family `Agilex 5`, top entity `golden_top`. Do not add
+    DLA-specific SDC — `ghrd_timing.sdc` and `jtag.sdc` are unchanged and sufficient.
+12. Copy the mSGDMA script from this repository (`<repo>` = the folder where you cloned it):
+    ```bash
+    cp <repo>/hardware/scripts/add_coredla_msgdma.tcl .
+    ```
+    It adds `coredla_msgdma` (`altera_msgdma`: `MODE 0`, `DATA_WIDTH 256`,
+    `ENHANCED_FEATURES 1`, `RESPONSE_PORT 2`, `BURST_ENABLE 0`, `STRIDE_ENABLE 0`,
+    `MAX_BYTE 1048576`, `DATA_FIFO_DEPTH 64`, `DESCRIPTOR_FIFO_DEPTH 128`,
+    `TRANSFER_TYPE Unaligned Accesses`) on `clk_100` / `rst_in`, CSR at `0x00021000` and
+    descriptor slave at `0x00021020` on `subsys_hps.lwhps2fpga`, both masters into
+    `subsys_hps.f2sdram_adapter_axi4_sub` at `0x0`, and `csr_irq` on `f2h_irq0_in` line 3.
     Every value here is load-bearing:
     - No mSGDMA in the fabric at all ⇒ the MMD never enumerates (`mmd_device.h:51 bValid()`
       requires `/dev/msgdma_coredla<N>`) and asserts on `numInstances_`.
@@ -137,8 +159,10 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
       (INTID 52). Gotcha: guessing SPI 19 here produced a hard lockup and watchdog reset the
       moment the mSGDMA interrupt fired.
 13. ```bash
-    qsys-script --script=add_coredla_msgdma.tcl
+    qsys-script --quartus-project=golden_top --rev=golden_top --script=add_coredla_msgdma.tcl
     ```
+    Without `--quartus-project`, Platform Designer creates a stray `add_coredla_msgdma.qpf`
+    project and a second run fails with `Cannot create a new Quartus project`.
     Gotcha: if you ever change mSGDMA parameters that alter the port list (`BURST_ENABLE` is
     one), editing `ip/qsys_top/qsys_top_coredla_msgdma.ip` by hand is not enough —
     `qsys_top.qsys` caches the generic component's port list and the compile dies with
