@@ -22,6 +22,74 @@ If the VID:PID differs from `a69c:5723`, search `"<vid>" "<pid>" aic8800 wifi
 dongle linux` before assuming the steps below apply verbatim — mode-switch
 commands and target PIDs vary by chip sub-variant (D80 vs DC vs M40, etc).
 
+## Quick path: a fresh board with only the USB serial cable (verified 2026-11-19)
+
+Read this first if your board runs the **stock Terasic SD image** and has **no network at all**. The steps below it (1–8) explain each part in detail; this section is the order to do them in, with the traps we hit. Terms:
+
+- **Workstation**: the Linux PC that holds the kernel source and builds the driver (`mender-host` in our lab). **Board**: the DE25-Nano.
+- **Serial console**: the USB cable from the board's UART port to your PC. It gives you a text login to the board with no network. On Windows find its COM port in Device Manager → Ports (our board showed two; the working one was `COM5`). Open it at **115200 baud, 8N1** with PuTTY (Connection type: Serial). Press Enter; you should see `login:`. Log in as `terasic` with `<BOARD_PASSWORD>`. If you see nothing, try the other COM port.
+- **`sudo`** asks for the password. If a command ever seems to hang or `sudo` says "incorrect password", press Ctrl-C a few times and retry; a half-typed password prompt swallows the next lines you send.
+
+**1. Build the two driver files on the workstation.** Follow step 4A (clone, apply `aic8800d80-de25nano.patch`, run `make` with `KBUILD_EXTRA_SYMBOLS`). Result: `aic_load_fw.ko` and `aic8800_fdrv.ko`.
+
+**2. Fix the "-dirty" version tag.** The build prints `vermagic=6.12.11-gd7d192a9ddd9-dirty`. Check what the board reports with `uname -r` on the board. The stock image says `6.12.11-gd7d192a9ddd9` (no `-dirty`). The kernel refuses modules whose tag differs, with `modprobe: ERROR: could not insert 'aic_load_fw': Exec format error` and `dmesg` showing `version magic ... should be ...`. Remove the `-dirty` text from the `.ko` files without changing their size (run on the workstation, in the folder holding the `.ko` files):
+
+```bash
+python3 - aic_load_fw.ko aic8800_fdrv.ko <<'EOF'
+import re, sys
+for f in sys.argv[1:]:
+    b = open(f, 'rb').read()
+    # drop "-dirty" from the vermagic string, pad with NULs at its end so offsets stay valid
+    b, n = re.subn(rb'(vermagic=[^\x00]*?)-dirty([^\x00]*\x00)', lambda m: m.group(1) + m.group(2) + b'\x00' * 6, b)
+    assert n == 1, f
+    open(f, 'wb').write(b)
+EOF
+strings aic8800_fdrv.ko | grep ^vermagic     # must now match `uname -r` on the board, no "-dirty"
+aarch64-linux-gnu-strip --strip-debug *.ko
+tar czf aicpkg.tgz aic_load_fw.ko aic8800_fdrv.ko aic8800D80 aic.rules   # firmware folder + udev rule come from the repo's fw/ and tools/
+md5sum aicpkg.tgz
+```
+
+**3. Send the package through the serial cable** (step 5 explains why). On the workstation or your PC, with `pip install pyserial` done, save as `push.py` and run `python push.py aicpkg.tgz` with the board console logged in and **no other program (PuTTY) holding the COM port**. Takes about 6 minutes for 1 MB; change `COM5` to your port.
+
+```python
+import sys, time, base64, hashlib, serial
+data = open(sys.argv[1], "rb").read()
+s = serial.Serial("COM5", 115200, timeout=0.2, xonxoff=True)
+def rd(t):
+    end = time.time() + t
+    while time.time() < end:
+        if s.read(4096): end = max(end, time.time() + 0.3)
+b64 = base64.b64encode(data).decode()
+s.write(b"\r\nstty -echo; : > /tmp/pkg.b64\r\n"); rd(1)
+for i in range(0, len(b64), 4096):               # 4 KB per write, 76-char lines (tty line limit is 4096)
+    c = b64[i:i+4096]
+    s.write(("cat >> /tmp/pkg.b64 <<'EOFX'\n" + "\n".join(c[j:j+76] for j in range(0, len(c), 76)) + "\nEOFX\n").encode()); rd(0.3)
+s.write(b"stty echo; base64 -d /tmp/pkg.b64 > /tmp/aicpkg.tgz; md5sum /tmp/aicpkg.tgz\r\n"); rd(8)
+print("expect", hashlib.md5(data).hexdigest())   # compare with the md5sum line on the board console
+```
+
+Compare the board's `md5sum /tmp/aicpkg.tgz` with the printed value. They must be identical before you continue.
+
+**4. Install and start the dongle** on the board console (this is step 5, then 2 and 6):
+
+```bash
+mkdir -p /tmp/aic && tar xzf /tmp/aicpkg.tgz -C /tmp/aic && cd /tmp/aic    # "timestamp in the future" warnings are harmless
+K=$(uname -r); M=/lib/modules/$K/kernel/drivers/net/wireless/aic8800
+sudo mkdir -p $M /lib/firmware/aic8800D80
+sudo install -m 644 aic_load_fw.ko aic8800_fdrv.ko $M/
+sudo cp -r aic8800D80/* /lib/firmware/aic8800D80/
+sudo cp aic.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo depmod -a
+sudo usb_modeswitch -v a69c -p 5723 -KQ; sleep 5; lsusb      # now shows a69c:8d80
+sudo modprobe aic8800_fdrv; sleep 8; ip -br a                # a wlx<mac> interface appears
+```
+
+**5. Join WiFi** (step 7): `sudo nmcli device wifi connect "<SSID>" password "<password>" ifname wlx<mac>`, then `ping -c3 1.1.1.1`.
+
+**6. Set the clock before anything uses HTTPS.** The stock board starts in 2023 and downloads fail certificate checks. On your PC run `date -u '+%Y-%m-%d %H:%M:%S'` (Git Bash) and on the board: `sudo date -u -s '<that value>'`.
+
+**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with `MENDER_OTA_TAILSCALE_GUIDE.md` §2.1.
+
 ## 1. Install tools on the board
 
 ```bash

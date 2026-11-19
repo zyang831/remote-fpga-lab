@@ -253,6 +253,12 @@ Tailscale itself needs only **outbound 443** to the coordination/DERP servers an
 
 ### 2.1 Install Tailscale, pre-auth key, boot persistence
 
+**Before you start (board side).** The board needs working internet (see `STEP5_WIFI_DONGLE_GUIDE.md`, "Quick path"), a correct clock, and `curl` (stock image: `sudo apt-get install -y curl`). You type these commands on the board's console (serial cable or ssh), not on your PC.
+
+**Two ways to sign the board in to your Tailscale account.** Use either one with `tailscale up` below:
+- *Login URL (no secret to handle, good for a one-off board):* run `sudo tailscale up --hostname=coredla` with no key. It prints `To authenticate, visit: https://login.tailscale.com/a/...`. Open that link in any browser where you are logged in to Tailscale and approve. The command itself may time out after ~20 s with `timeout waiting for Tailscale service to enter a Running state`; that is normal, the link stays valid.
+- *Pre-auth key (no browser, good for scripts and reflashed boards):* generate it as follows, then add `--authkey=...`.
+
 Generate a **reusable pre-auth key** in the admin console: **Settings → Keys → Generate auth key** (https://login.tailscale.com/admin/settings/keys). Choose **Reusable** (and optionally Ephemeral=off so the node persists). Copy the `tskey-auth-…` value.
 
 On the board:
@@ -262,7 +268,7 @@ curl -fsSL https://tailscale.com/install.sh | sh
 
 # Enable the daemon at boot and bring the node up non-interactively
 sudo systemctl enable --now tailscaled
-sudo tailscale up --authkey=tskey-auth-XXXXXXXXXXXX --hostname=board-01
+sudo tailscale up --authkey=tskey-auth-XXXXXXXXXXXX --hostname=coredla
 ```
 
 `tailscaled` is enabled as a systemd service by the installer; `systemctl enable --now tailscaled` guarantees boot persistence. Credentials are stored locally so the node reconnects automatically on reboot.
@@ -270,7 +276,9 @@ sudo tailscale up --authkey=tskey-auth-XXXXXXXXXXXX --hostname=board-01
 Verify:
 
 ```bash
-tailscale status         # should list board-01 and mender-host with 100.x addresses
+tailscale status         # should list coredla and mender-host with 100.x addresses
+# The Tailscale name must be `coredla` (backend/config.py BOARD_SSH defaults to terasic@coredla); board-01 is only the physical label.
+# If another machine named `coredla` already exists in the admin console (e.g. a second board you keep) the new node becomes `coredla-1`: use BOARD_SSH=terasic@coredla-1 for that board.
 tailscale ip -4
 ```
 
@@ -284,7 +292,7 @@ tailscale ip -4
 > sudo update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy
 > sudo iptables --version   # should print "(legacy)", no nft error
 > sudo systemctl restart tailscaled
-> sudo tailscale up --authkey=tskey-auth-XXXXXXXXXXXX --hostname=board-01
+> sudo tailscale up --authkey=tskey-auth-XXXXXXXXXXXX --hostname=coredla
 > ```
 >
 > If `update-alternatives --list iptables` has no `iptables-legacy` entry (package not installed) or the kernel lacks `ip_tables.ko` too, skip netfilter setup entirely instead: add `FLAGS="--netfilter-mode=off"` to `/etc/default/tailscaled`, then restart. This forgoes MASQUERADE/subnet-router features tailscaled would otherwise manage, which a plain client-only board (this guide's setup) doesn't need.
