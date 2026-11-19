@@ -22,8 +22,13 @@ login `terasic` / `<BOARD_PASSWORD>`. JTAG is not used anywhere in this flow.
 
 Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GHRD`.
 
-1. `[EXTERNAL STEP: base DE25-Nano GHRD Quartus project (repo commit d1d1727 "Base DE25 Nano GHRD") checked out at /home/<user>/quartus_projects/CoreDLA_GHRD, with golden_top.qpf/.qsf/golden_top.v, qsys_top.qsys, ghrd_timing.sdc, jtag.sdc, hps_subsys/ and tmp-clearbox/]`
-2. `[EXTERNAL STEP: DE25-Nano_revB_v.1.0.0_ResourcePackage unpacked at /home/<user>/quartus_projects/DE25_Nano_Resource/ — step 22 needs its u-boot SPL hex]`
+1. Unpack the Terasic resource package `DE25-Nano_revB_v.1.0.0_ResourcePackage` (REPLICATION.md section 1) so it sits at `/home/<user>/quartus_projects/DE25_Nano_Resource/DE25-Nano_revB_v.1.0.0_ResourcePackage/`. Step 22 needs its u-boot SPL hex.
+2. Copy the Terasic GHRD, unchanged, as the project folder:
+   ```bash
+   cp -r /home/<user>/quartus_projects/DE25_Nano_Resource/DE25-Nano_revB_v.1.0.0_ResourcePackage/Demonstration/SoC_FPGA/GHRD \
+     /home/<user>/quartus_projects/CoreDLA_GHRD
+   ```
+   Success: the folder holds `golden_top.qpf`, `golden_top.qsf`, `golden_top.v`, `qsys_top.qsys`, `ghrd_timing.sdc`, `jtag.sdc` and `hps_subsys/`.
 3. The project must live at exactly `/home/<user>/quartus_projects/CoreDLA_GHRD`: `IP_SEARCH_PATHS` in `golden_top.qsf` is absolute (`"/home/<user>/quartus_projects/CoreDLA_GHRD/ip/coredla_ip/**/*;/home/<user>/quartus_projects/CoreDLA_GHRD/ip/**/*;hps_subsys/ip/hps_subsys/**/*"`). `[VERIFY: whether IP_SEARCH_PATHS may be rewritten relative — open question, not resolved]`
 4. ```bash
    export QUARTUS_ROOTDIR=/home/<user>/altera_pro/25.3.1/quartus
