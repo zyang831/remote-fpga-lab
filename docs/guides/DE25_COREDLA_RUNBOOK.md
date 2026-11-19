@@ -29,7 +29,7 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
      /home/<user>/quartus_projects/CoreDLA_GHRD
    ```
    Success: the folder holds `golden_top.qpf`, `golden_top.qsf`, `golden_top.v`, `qsys_top.qsys`, `ghrd_timing.sdc`, `jtag.sdc` and `hps_subsys/`.
-3. The project must live at exactly `/home/<user>/quartus_projects/CoreDLA_GHRD`: `IP_SEARCH_PATHS` in `golden_top.qsf` is absolute (`"/home/<user>/quartus_projects/CoreDLA_GHRD/ip/coredla_ip/**/*;/home/<user>/quartus_projects/CoreDLA_GHRD/ip/**/*;hps_subsys/ip/hps_subsys/**/*"`). `[VERIFY: whether IP_SEARCH_PATHS may be rewritten relative — open question, not resolved]`
+3. The project must live at exactly `/home/<user>/quartus_projects/CoreDLA_GHRD`: step 11 makes `IP_SEARCH_PATHS` in `golden_top.qsf` absolute (`"/home/<user>/quartus_projects/CoreDLA_GHRD/ip/coredla_ip/**/*;/home/<user>/quartus_projects/CoreDLA_GHRD/ip/**/*;hps_subsys/ip/hps_subsys/**/*"`). The Terasic copy still has only `hps_subsys/ip/hps_subsys/**/*`; that is expected until step 11.
 4. ```bash
    export QUARTUS_ROOTDIR=/home/<user>/altera_pro/25.3.1/quartus
    export PATH=$QUARTUS_ROOTDIR/bin:$PATH
