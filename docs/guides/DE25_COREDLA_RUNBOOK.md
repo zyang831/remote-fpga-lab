@@ -45,15 +45,29 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
    Produces `ip/coredla_ip/altera_ai_ip/` for arch `AGX5_Small_NoSoftmax_AGX5`
    (`K_VECTOR 16`, `C_VECTOR 16`, `NUM_LANES 1`, `NUM_INTERLEAVED_FEATURES 12`;
    CSR AXI 11-bit address / 32-bit data). Consumed by step 12.
+   Expected output includes `A license file could not be found …` and `Building unlicensed
+   version.`, then `IP Creation finished`. That is normal: the qualified build was made the same way.
 6. ```bash
    mkdir -p ip
-   cp /opt/altera/fpga_ai_suite_2025.3.1/dla/platform/agx5_soc_s2m/ip/{address_span_extender_axi_256_hw.tcl,address_span_extender_axi_256.v,f2sdram_adapter_256_hw.tcl,f2sdram_adapter_256.v} ip/
+   cp /opt/altera/fpga_ai_suite_2025.3.1/dla/platform/agx5_soc_s2m/ip/{address_span_extender_axi_256_hw.tcl,address_span_extender_axi_256.v,f2sdram_adapter_256_hw.tcl} ip/
    ```
-   `ip/f2sdram_adapter_256*` is never instantiated — copied for parity only.
-7. Edit `ip/address_span_extender_axi_256.v`: add at line 19
-   `parameter [32:0] WINDOW_BASE = 33'h0B0000000;` and make the address paths add it —
-   `m0_araddr = {1'b0,s0_araddr} + WINDOW_BASE;` (line 100) and the identical `aw` form
-   (line 110). Expose `WINDOW_BASE` in `ip/address_span_extender_axi_256_hw.tcl`.
+   `ip/f2sdram_adapter_256_hw.tcl` is never instantiated — copied for parity only (AI Suite
+   2025.3.1 ships no `f2sdram_adapter_256.v`).
+7. Give the address span extender a DDR window base:
+   ```bash
+   sed -i \
+     -e "s/^module address_span_extender_axi_256 (/module address_span_extender_axi_256 #(parameter [32:0] WINDOW_BASE = 33'h0B0000000) (/" \
+     -e 's/^\(assign m0_a[rw]addr = {1.b0,s0_a[rw]addr}\);$/\1 + WINDOW_BASE;/' \
+     ip/address_span_extender_axi_256.v
+   cat >> ip/address_span_extender_axi_256_hw.tcl <<'EOF'
+   add_parameter WINDOW_BASE std_logic_vector 33 "Physical base of the DDR window the DLA sees at its own address 0."
+   set_parameter_property WINDOW_BASE DEFAULT_VALUE 0x0B0000000
+   set_parameter_property WINDOW_BASE DISPLAY_NAME "DDR window base"
+   set_parameter_property WINDOW_BASE WIDTH 33
+   set_parameter_property WINDOW_BASE HDL_PARAMETER true
+   EOF
+   grep -c WINDOW_BASE ip/address_span_extender_axi_256.v   # must print 3
+   ```
    Gotcha: the vendor part is a pure zero-extender with no window register despite its name
    and its documentation; without this edit the DLA reads/writes physical `0x0` instead of
    the DDR carveout. `WINDOW_BASE` must stay equal to the devicetree `mem_start` (Phase 3
