@@ -9,21 +9,17 @@
 #      (restarts a dead unit if BOARD_SUDO_PASS is set)
 #   4. start lab-backend, wait for it, check /session/models and /session/model
 #
-#   ./reset.sh [artifact-name]
+#   ./reset.sh [artifact-name | file.mender]
 #
-# Mender creds: MENDER_USER / MENDER_PASS from the environment, else from the
-# backend's 2-remote-lab/06-backend/lab-backend.env (the systemd unit reads the same file).
+# Mender server, creds and board id: see mender-env.sh.
 # Optional: SESSION_SECONDS (longer slot for a demo), BOARD_SUDO_PASS.
 set -eu
 cd "$(dirname "$0")/../.."
 . ./lab.env
-# default: newest fruit build, the backend catalog's default (camera arch)
-NAME=${1:-$(ls -t build/coredla-model-fruit-*.mender 2>/dev/null | head -1 | xargs -r basename -s .mender)}
-[ -n "$NAME" ] || { echo "no build/coredla-model-fruit-*.mender; pass the artifact name: ./reset.sh <artifact>" >&2; exit 1; }
 BOARD=$BOARD_SSH
 STREAM=$BOARD_STREAM_URL
 LAB=$REPO_ROOT/2-remote-lab/06-backend
-PORT=${BACKEND_URL##*:}
+PORT=$(echo "$BACKEND_URL" | sed -nE 's#^[a-z]+://[^/:]+:([0-9]+).*#\1#p'); PORT=${PORT:-80}
 PATTERN="uvicorn main:app --host 0.0.0.0 --port $PORT"
 UNITS="coredla-fpga dla-server ustreamer"
 FAIL=0
@@ -32,12 +28,13 @@ bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$*"; FAIL=1; }
 step() { printf '\n== %s\n' "$*"; }
 SSH="ssh -o BatchMode=yes -o ConnectTimeout=5 $BOARD"
 
-# ---- creds -----------------------------------------------------------------
-if [ -z "${MENDER_USER:-}" ] || [ -z "${MENDER_PASS:-}" ]; then
-    set -a; . "$LAB/lab-backend.env"; set +a
-fi
-[ -n "${MENDER_USER:-}" ] && [ -n "${MENDER_PASS:-}" ] || {
-    echo "MENDER_USER / MENDER_PASS not set and not in $LAB/lab-backend.env" >&2; exit 1; }
+# ---- creds and target ------------------------------------------------------
+. 2-remote-lab/05-ota-artifacts/mender-env.sh
+# Default target, as the backend picks it: a MODEL_CATALOG pin for fruit, else the
+# newest local fruit build (uploaded first if the server lacks it).
+PIN=$(echo ",${MODEL_CATALOG:-}," | sed -n 's/.*,fruit=\([^,]*\),.*/\1/p')
+NAME=${1:-${PIN:-$(ls -t build/coredla-model-fruit-*.mender 2>/dev/null | head -1)}}
+[ -n "$NAME" ] || { echo "no fruit pin and no build/coredla-model-fruit-*.mender; pass one: ./reset.sh <name | file.mender>" >&2; exit 1; }
 
 # ---- 0. board uplink ---------------------------------------------------------
 step "board uplink"
@@ -60,10 +57,9 @@ ok "removed $N stale uploaded .rbf"
 
 # ---- 2. board -> default classifier -----------------------------------------
 step "board -> $NAME"
-# The backend's own Mender client: preflight (live device id, abort leftover
-# deployments), deploy, wait; the same success rule the backend applies.
-if "$BACKEND_PY" 2-remote-lab/06-backend/mender_client.py deploy "$NAME"; then ok "deployed $NAME"
-else bad "deployment of $NAME did not succeed"; fi
+# The backend's own Mender client: device check, deploy, wait; the same success
+# rule the backend applies. The backend's restart in step 4 aborts any leftovers.
+"$BACKEND_PY" 2-remote-lab/06-backend/mender_client.py deploy "$NAME" && ok "deployed $NAME"     || { bad "deployment of $NAME did not succeed"; exit 1; }
 
 # ---- 3. board health ---------------------------------------------------------
 step "board health ($BOARD)"

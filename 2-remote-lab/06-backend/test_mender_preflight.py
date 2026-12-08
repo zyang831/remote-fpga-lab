@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 os.environ.setdefault("MENDER_URL", "http://fake")
 os.environ.setdefault("MENDER_USER", "fake")
 os.environ.setdefault("MENDER_PASS", "fake")
+os.environ.setdefault("DEVICE_ID", "fake-device")
 
 import config
 import mender_client
@@ -98,10 +99,42 @@ async def main():
     assert calls == [("upload", "x.mender"), ("deploy", "new-one"), ("deploy", "on-server"),
                      ("deploy", "coredla-model-fruit-1234abcd")], calls
     config.DEVICE_ID = "old"
-    fake_server([{"id": "old", "check_in_time": ago(60)}])
+    aborted = fake_server([{"id": "old", "check_in_time": ago(60)}],
+                          deployments=[{"id": "d7", "status": "inprogress", "artifact_name": "a student's"}])
     assert "has not checked in" in await mender_client._cli(["deploy", "coredla-model-fruit-1234abcd"])
+    assert aborted == []  # the CLI may run beside a live backend: it never aborts its deployments
     assert calls[-1] == ("deploy", "coredla-model-fruit-1234abcd") and len(calls) == 4  # nothing deployed
     print("ok: operator cli")
+
+    # The board module reads fixed payload names, whatever the caller's files are called.
+    import tempfile
+    from pathlib import Path
+
+    seen = []
+
+    class Proc:
+        returncode = 0
+
+        async def communicate(self):
+            return b"", b""
+
+    async def fake_exec(*args, **kw):
+        seen.extend(Path(a).name for a in args)
+        return Proc()
+
+    real_exec, asyncio.create_subprocess_exec = asyncio.create_subprocess_exec, fake_exec
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "ghrd.core.rbf").write_bytes(b"r")
+            (Path(d) / "overlay_ghrd.dtbo").write_bytes(b"d")
+            out = Path(d) / "out"
+            out.mkdir()
+            await mender_client.build_artifact(Path(d) / "ghrd.core.rbf", Path(d) / "overlay_ghrd.dtbo", "a", out / "a.mender")
+            assert {"output_design.core.rbf", "my_overlay.dtb"} <= set(seen) and "overlay_ghrd.dtbo" not in seen, seen
+            assert (out / "my_overlay.dtb").read_bytes() == b"d"
+    finally:
+        asyncio.create_subprocess_exec = real_exec
+    print("ok: payload names")
 
 
 if __name__ == "__main__":

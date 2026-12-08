@@ -67,19 +67,22 @@ async def _request(method: str, path: str, **kw) -> httpx.Response:
     return r
 
 
-_BOARD_RBF_NAME = "output_design.core.rbf"  # hardcoded in the on-board fpga-reconfig module
+# Hardcoded in the on-board fpga-reconfig module (2-remote-lab/04-board-services/fpga-reconfig).
+_BOARD_RBF_NAME = "output_design.core.rbf"
+_BOARD_DTB_NAME = "my_overlay.dtb"
 
 
 async def build_artifact(rbf_path: Path, dtb_path: Path, artifact_name: str, out_path: Path) -> Path:
     """Run mender-artifact to package the .rbf + .dtb as an fpga-reconfig artifact.
 
     mender-artifact names each payload file after its source basename, and the
-    board-side module reads back a fixed filename (see _BOARD_RBF_NAME) — so the
-    source file must be staged under that name before packaging, whatever the
-    caller's rbf_path is actually called.
+    board-side module reads back fixed filenames (_BOARD_RBF_NAME, _BOARD_DTB_NAME),
+    so both files are staged under those names first, whatever the caller's are called.
     """
-    staged_rbf = out_path.parent / _BOARD_RBF_NAME
+    staged_rbf, staged_dtb = out_path.parent / _BOARD_RBF_NAME, out_path.parent / _BOARD_DTB_NAME
     shutil.copyfile(rbf_path, staged_rbf)
+    if Path(dtb_path).resolve() != staged_dtb.resolve():
+        shutil.copyfile(dtb_path, staged_dtb)
     proc = await asyncio.create_subprocess_exec(
         "mender-artifact", "write", "module-image",
         "-T", "fpga-reconfig",
@@ -87,7 +90,7 @@ async def build_artifact(rbf_path: Path, dtb_path: Path, artifact_name: str, out
         "-n", artifact_name,
         "-o", str(out_path),
         "-f", str(staged_rbf),
-        "-f", str(dtb_path),
+        "-f", str(staged_dtb),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
     )
@@ -177,11 +180,12 @@ async def poll_until_finished(deployment_id: str, timeout: float = 900.0, on_pha
 _LIVE_WITHIN = timedelta(minutes=5)  # board polls every 5 s (2-remote-lab/04-board-services/mender.conf)
 
 
-async def preflight() -> list[str]:
+async def preflight(abort_leftovers: bool = True) -> list[str]:
     """Run once at startup, before the queue loop. Points config.DEVICE_ID at the
     board that is actually checking in (the id changes whenever the board's Mender
     identity does), and aborts deployments a previous backend left unfinished:
     nothing will ever poll them and the board would install them out of turn.
+    The operator CLI skips the abort: a running backend may own those deployments.
     Returns the problems it could not fix, for the GUI to show."""
     problems = []
     now = datetime.now(timezone.utc)
@@ -202,7 +206,7 @@ async def preflight() -> list[str]:
                 + (f"; pending, accept one in the Mender UI: {', '.join(d['id'] for d in pending)}" if pending else "")
                 + "); model switches will not reach it"
             )
-    for status in ("pending", "inprogress"):
+    for status in ("pending", "inprogress") if abort_leftovers else ():
         r = await _request("GET", "/api/management/v1/deployments/deployments",
                            params={"status": status, "per_page": 500})
         for d in r.json():
@@ -294,7 +298,7 @@ USAGE = """usage (needs MENDER_URL/USER/PASS, DEVICE_ID in the environment):
 async def _cli(args: list[str]) -> str | None:
     # An operator is waiting: stop on a board that is not checking in instead of
     # sitting out the 900 s deploy timeout (the backend only reports these).
-    if problems := await preflight():
+    if problems := await preflight(abort_leftovers=False):
         return "; ".join(problems)
     say = lambda s: print("  board:", s, flush=True)
     if args[0] == "deploy":

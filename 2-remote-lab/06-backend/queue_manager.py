@@ -234,8 +234,15 @@ async def _switch(job: Job) -> None:
     global _live_model
     name, job.pending_model = job.pending_model, None
     artifact = catalog.artifact(name)
-    err = (await mender_client.deploy_existing(artifact, _phase_setter(job)) if artifact
-           else f"{name} is no longer in the catalog")
+    if artifact is None:
+        err = f"{name} is no longer in the catalog"
+    else:
+        try:
+            await _ensure_on_server(artifact)
+        except Exception as e:
+            err = f"artifact upload failed: {type(e).__name__}: {e}"
+        else:
+            err = await mender_client.deploy_existing(artifact, _phase_setter(job))
     job.model_state = "failed" if err else "ok"
     job.model_error = err
     _done(job)
@@ -246,11 +253,19 @@ async def _switch(job: Job) -> None:
     job.program_state, job.program_error = "none", None
 
 
+async def _ensure_on_server(artifact: str) -> None:
+    """Upload a model built here that the Mender server does not have yet."""
+    local = config.BUILD_DIR / f"{artifact}.mender"
+    if local.exists() and not await mender_client.artifact_exists(artifact):
+        await mender_client.upload_artifact(local)
+
+
 async def _build(job: Job) -> None:
     """dla_compiler on the host (~1 min) + artifact upload, then a normal switch.
     The loop blocks meanwhile, like it does for a deploy: one compile at a time.
     Lines the script prints as "=== <step>" become the phase shown in the browser."""
     name, job.pending_upload = job.pending_upload, None
+    started = time.time()
     script = config.OTA_DIR / "build-user-model.sh"
     proc = await asyncio.create_subprocess_exec(
         str(script), name, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
@@ -278,16 +293,17 @@ async def _build(job: Job) -> None:
         _done(job)
         return
     artifact = catalog.artifact(name)  # the .mender build-model.sh just wrote
-    if artifact is None:
-        job.upload_state, job.upload_error = "failed", f"build finished but left no {catalog.PREFIX}{name}-*.mender"
+    local = config.BUILD_DIR / f"{artifact}.mender"
+    if artifact is None or local.stat().st_mtime < started - 1:  # an older build of a reused name
+        job.upload_state, job.upload_error = "failed", f"build finished but left no new {catalog.PREFIX}{name}-*.mender"
         log.error("build of %s for job %s left no artifact:\n%s", name, job.id, text)
         _done(job)
         return
     job.phase = "uploading the compiled model to the update server"
     try:
-        if not await mender_client.artifact_exists(artifact):
-            await mender_client.upload_artifact(config.BUILD_DIR / f"{artifact}.mender")
+        await _ensure_on_server(artifact)
     except Exception as e:
+        local.unlink(missing_ok=True)  # not on the server: keep it out of the catalog
         job.upload_state, job.upload_error = "failed", f"artifact upload failed: {type(e).__name__}: {e}"
         log.exception("artifact upload of %s failed for job %s", artifact, job.id)
         _done(job)
@@ -307,7 +323,7 @@ async def _release(job: Job, reason: str) -> None:
     job.state = JobState.RELEASED
     _active = None
     log.info("released job %s (%s)", job.id, reason)
-    if classifier_on_board(job.id):
+    if job.program_state == "none":  # classifier still on the board
         return
     # A lost release once left the board on a student .rbf with no classifier, so retry.
     # ponytail: holds the queue for up to RELEASE_RETRIES tries; the next student would

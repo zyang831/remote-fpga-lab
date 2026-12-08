@@ -7,11 +7,14 @@ never runs and no real deploy is attempted.
 """
 
 import os
+import tempfile
 import time
+from pathlib import Path
 
 os.environ.setdefault("MENDER_URL", "http://fake")
 os.environ.setdefault("MENDER_USER", "fake")
 os.environ.setdefault("MENDER_PASS", "fake")
+os.environ.setdefault("DEVICE_ID", "fake-device")
 os.environ.setdefault("MODEL_CATALOG", "fruit=coredla-model-fruit-7580298c,flag=coredla-model-flag-73107bc0")
 
 from fastapi.testclient import TestClient
@@ -21,6 +24,8 @@ import main
 import queue_manager as qm
 
 client = TestClient(main.app)
+# The catalog reads BUILD_DIR: keep a developer's local builds out of the expected answers.
+config.BUILD_DIR = Path(tempfile.mkdtemp())
 
 
 GOOD_RBF = config.RBF_MAGIC + b"\x00" * config.MIN_RBF_BYTES  # header + size of a real core.rbf

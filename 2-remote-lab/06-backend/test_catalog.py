@@ -12,6 +12,7 @@ from pathlib import Path
 os.environ.setdefault("MENDER_URL", "http://fake")
 os.environ.setdefault("MENDER_USER", "fake")
 os.environ.setdefault("MENDER_PASS", "fake")
+os.environ.setdefault("DEVICE_ID", "fake-device")
 
 import catalog
 import config
@@ -83,6 +84,25 @@ def test_remove_deletes_user_model_files_only():
     assert catalog.remove("mine") == "coredla-model-mine-deadbeef"
     assert not d.exists() and not list(config.BUILD_DIR.glob("coredla-model-mine-*"))
     assert catalog.remove("mine") is None
+
+
+def test_remove_spares_a_model_whose_name_extends_it():
+    fresh()
+    for n in ("foo", "foo-bar"):
+        catalog.mark_uploaded((config.MODELS_DIR / n).mkdir() or config.MODELS_DIR / n)
+    built("coredla-model-foo-11111111")
+    built("coredla-model-foo-bar-22222222")
+    assert catalog.remove("foo") == "coredla-model-foo-11111111"
+    assert catalog.artifact("foo-bar") == "coredla-model-foo-bar-22222222"
+
+
+def test_default_is_never_a_user_model():
+    fresh()
+    d = config.MODELS_DIR / "mine"
+    d.mkdir()
+    catalog.mark_uploaded(d)
+    built("coredla-model-mine-deadbeef")  # the only thing built
+    assert catalog.default() == "fruit"
 
 
 if __name__ == "__main__":

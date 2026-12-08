@@ -18,11 +18,16 @@ PREFIX = "coredla-model-"
 UPLOADED = "uploaded"
 
 
+def _name(mender: Path) -> str:
+    """coredla-model-<name>-<ver>.mender -> <name> (names may contain '-', ver does not)."""
+    return mender.stem[len(PREFIX):].rsplit("-", 1)[0]
+
+
 def _built() -> dict[str, str]:
     """name -> newest artifact in BUILD_DIR."""
     found: dict[str, str] = {}
     for f in sorted(config.BUILD_DIR.glob(f"{PREFIX}*.mender"), key=lambda p: p.stat().st_mtime):
-        found[f.stem[len(PREFIX):].rsplit("-", 1)[0]] = f.stem
+        found[_name(f)] = f.stem
     return found
 
 
@@ -42,8 +47,8 @@ def artifact(name: str) -> str | None:
 
 
 def default() -> str:
-    """Model put back after a session; the configured first one if none is built yet."""
-    return next(iter(models()), config.BUILTIN_MODELS[0])
+    """Model put back after a session: the first available built-in, else the configured first."""
+    return next((n for n in models() if is_builtin(n)), config.BUILTIN_MODELS[0])
 
 
 def is_builtin(name: str) -> bool:
@@ -63,5 +68,6 @@ def remove(name: str) -> str | None:
         return None
     shutil.rmtree(config.MODELS_DIR / name, ignore_errors=True)
     for f in config.BUILD_DIR.glob(f"{PREFIX}{name}-*.mender"):
-        f.unlink(missing_ok=True)
+        if _name(f) == name:  # the glob also matches <name>-other-<ver>
+            f.unlink(missing_ok=True)
     return art

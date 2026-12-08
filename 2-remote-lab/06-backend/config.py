@@ -13,8 +13,9 @@ MENDER_URL = os.environ["MENDER_URL"]
 MENDER_USER = os.environ["MENDER_USER"]
 MENDER_PASS = os.environ["MENDER_PASS"]
 
-# coredla SD in board-01 (2026-09-17); the old lab SD was 6fcb3fac-90f2-43d2-851c-b7bee2b6fe3d
-DEVICE_ID = os.environ.get("DEVICE_ID", "56bc13f6-c33d-4637-8f25-c4eb03605b40")
+# The board's Mender device id, from lab-backend.env. preflight() switches to the
+# live board when this one stopped checking in (its Mender identity changed).
+DEVICE_ID = os.environ["DEVICE_ID"]
 DEVICE_TYPE = os.environ.get("DEVICE_TYPE", "de25-nano")
 
 SESSION_SECONDS = int(os.environ.get("SESSION_SECONDS", 1200))

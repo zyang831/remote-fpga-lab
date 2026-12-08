@@ -10,10 +10,12 @@ from pathlib import Path
 os.environ.setdefault("MENDER_URL", "http://fake")
 os.environ.setdefault("MENDER_USER", "fake")
 os.environ.setdefault("MENDER_PASS", "fake")
+os.environ.setdefault("DEVICE_ID", "fake-device")
 # Built-ins pinned (their .mender is only on the Mender server); user models are read from tmp dirs.
 os.environ.setdefault("MODEL_CATALOG", "fruit=coredla-model-fruit-7580298c,flag=coredla-model-flag-73107bc0")
 
 import tempfile
+import time
 
 import catalog
 import config
@@ -62,10 +64,12 @@ uploaded: list[str] = []
 
 
 async def fake_artifact_exists(name):
-    return False
+    return f"{name}.mender" in uploaded
 
 
 async def fake_upload_artifact(path):
+    if "upfail" in path.name:
+        raise ConnectionError("server down")
     uploaded.append(path.name)
 
 
@@ -180,8 +184,11 @@ async def test_model_upload_build():
                       f"touch '{config.BUILD_DIR.as_posix()}'/coredla-model-$1-deadbeef.mender\necho 'some trailing noise'\n")
     script.chmod(0o755)
     config.OTA_DIR = tmp
-    for n in ("mine", "bad", "nomender"):
+    for n in ("mine", "bad", "nomender", "upfail", "local"):
         user_model(n)
+    old = config.BUILD_DIR / "coredla-model-nomender-00000000.mender"  # an earlier build of a reused name
+    old.write_bytes(b"x")
+    os.utime(old, (time.time() - 3600,) * 2)
     job = qm.join()
 
     async def body():
@@ -202,14 +209,26 @@ async def test_model_upload_build():
         assert "boom" in job.upload_error and catalog.artifact("bad") is None
         assert job.model_state == "ok"  # the failed build did not touch the live model
 
-        # exit 0 without a .mender (the old `| tail` hid build-model.sh failures this way):
-        # reported as a failed build, not as an upload of whatever text came last
+        # exit 0 without a new .mender (the old `| tail` hid build-model.sh failures this way):
+        # reported as a failed build, not as an upload of the stale one or of the last text line
         assert qm.build_model(job.id, "nomender")
-        assert await wait_for(lambda: job.upload_error and "left no" in job.upload_error), job.upload_error
+        assert await wait_for(lambda: job.upload_error and "left no new" in job.upload_error), job.upload_error
         assert uploaded == ["coredla-model-mine-deadbeef.mender"]
 
+        # upload fails: the model must not appear in the catalog half-done
+        assert qm.build_model(job.id, "upfail")
+        assert await wait_for(lambda: job.upload_error and "server down" in job.upload_error), job.upload_error
+        assert catalog.artifact("upfail") is None
+
+        # built here but never uploaded (e.g. a built-in built by hand): a switch uploads it first
+        (config.BUILD_DIR / "coredla-model-local-cafecafe.mender").write_bytes(b"x")
+        assert qm.switch_model(job.id, "local")
+        assert await wait_for(lambda: qm._live_model == "local"), job.model_error
+        assert uploaded[-1] == "coredla-model-local-cafecafe.mender" and deployed[-1] == "coredla-model-local-cafecafe"
+
     await run_with_loop(body)
-    catalog.remove("mine")
+    for n in ("mine", "nomender", "local"):
+        catalog.remove(n)
 
 
 async def test_release_retries_restore():
