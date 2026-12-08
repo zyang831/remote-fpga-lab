@@ -1,0 +1,9 @@
+# Files run or sourced by bash/systemd must stay LF even on a Windows checkout
+# (core.autocrlf=true turns them CRLF and bash then reads "value\r").
+*.sh                                       text eol=lf
+lab.env                                    text eol=lf
+*.service                                  text eol=lf
+*.timer                                    text eol=lf
+2-remote-lab/04-board-services/coredla-model    text eol=lf
+2-remote-lab/04-board-services/coredla-runtime  text eol=lf
+2-remote-lab/04-board-services/fpga-reconfig    text eol=lf
