@@ -149,7 +149,7 @@ def _live_gate(job_id: str):
     _job_or_404(job_id)
     if not qm.is_active(job_id):
         raise HTTPException(409, "not the active session")
-    if qm.get(job_id).program_state != "none":
+    if not qm.classifier_on_board(job_id):
         raise HTTPException(409, "your .rbf replaced the classifier design; pick a model to bring it back")
 
 
@@ -262,7 +262,7 @@ async def session_model_upload(
     # Last await: from the idle check to build_model() nothing else runs, so a second
     # upload (another tab) can not overwrite the files a running build reads.
     weights = await model_bin.read()
-    if not qm._idle_active(job_id):
+    if not qm.idle_active(job_id):
         raise HTTPException(409, "not the active session, or a deploy is already running")
     d = config.MODELS_DIR / name
     d.mkdir(parents=True, exist_ok=True)

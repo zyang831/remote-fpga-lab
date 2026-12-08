@@ -112,19 +112,26 @@ def is_active(job_id: str) -> bool:
     return bool(_active) and _active.id == job_id and _active.state is JobState.ACTIVE
 
 
-def _idle_active(job_id: str) -> bool:
-    """This job owns the board and no deploy is in flight."""
-    return (
-        is_active(job_id)
-        and _active.program_state != "programming"
-        and _active.model_state != "switching"
-        and _active.upload_state != "building"
-    )
+# The *_state value of each operation kind while it is queued or running. At most
+# one is in flight per session; the loop runs them one at a time.
+_IN_FLIGHT = {"programming", "switching", "building"}
+
+
+def idle_active(job_id: str) -> bool:
+    """This job owns the board and no deploy or build is in flight."""
+    return is_active(job_id) and not {
+        _active.program_state, _active.model_state, _active.upload_state} & _IN_FLIGHT
+
+
+def classifier_on_board(job_id: str) -> bool:
+    """False once this session's own .rbf replaced the classifier design (until a model switch)."""
+    job = _jobs.get(job_id)
+    return job is not None and job.program_state == "none"
 
 
 def program(job_id: str, rbf_path: Path) -> bool:
     """Hand a bitstream to the loop. False unless this is the idle active session."""
-    if not _idle_active(job_id):
+    if not idle_active(job_id):
         return False
     _active.pending_rbf = Path(rbf_path)
     _active.program_state = "programming"  # set here, not in the loop, so a second
@@ -135,7 +142,7 @@ def program(job_id: str, rbf_path: Path) -> bool:
 
 def switch_model(job_id: str, name: str) -> bool:
     """Hand a catalog model to the loop. False unless idle active and name is in the catalog."""
-    if catalog.artifact(name) is None or not _idle_active(job_id):
+    if catalog.artifact(name) is None or not idle_active(job_id):
         return False
     _active.pending_model = name
     _active.model_state = "switching"
@@ -147,7 +154,7 @@ def switch_model(job_id: str, name: str) -> bool:
 def build_model(job_id: str, name: str) -> bool:
     """Hand an uploaded IR (already in MODELS_DIR/<name>/) to the loop: compile,
     bundle, upload, add to the catalog, then deploy it. False unless idle active."""
-    if not _idle_active(job_id):
+    if not idle_active(job_id):
         return False
     _active.pending_upload = name
     _active.upload_state = "building"
@@ -300,7 +307,7 @@ async def _release(job: Job, reason: str) -> None:
     job.state = JobState.RELEASED
     _active = None
     log.info("released job %s (%s)", job.id, reason)
-    if job.program_state == "none":
+    if classifier_on_board(job.id):
         return
     # A lost release once left the board on a student .rbf with no classifier, so retry.
     # ponytail: holds the queue for up to RELEASE_RETRIES tries; the next student would
