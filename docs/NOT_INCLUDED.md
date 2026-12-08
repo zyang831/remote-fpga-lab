@@ -1,6 +1,6 @@
 # Files not in this repository
 
-The paper used these files, but this repository does not contain them. You rebuild each one with your own licensed tools.
+Our work used these files, but this repository does not contain them. You rebuild each one with your own licensed tools.
 
 ## Why they are missing
 
@@ -25,7 +25,7 @@ After you rebuild a file, you can compare its sha256 with the table. Tool runs d
 | `2-remote-lab/04-board-services/dla_sb12883.core.rbf` | not used by the scripts in this repository | 3764224 | ce45df7113aed70d0b4d0d4bcdb4feacc809ad34369294d553c40242fa71ddeb | CoreDLA variant with stream buffer 12883 | [1-01](guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 1 |
 | `fruit-v1/graph.bin` | `2-remote-lab/02-models/fruit-v1/graph.bin` | 67231231 | fa07ff382b2b91661a86aa81e93135e8f6b964711ab66de14d93c423c61b4c26 | compiled DLA graph (`dla_compiler` output) for the fruit model | `2-remote-lab/03-training/compile.sh fruit-v1` |
 | `flag/graph.bin` | `2-remote-lab/02-models/flag/graph.bin` | 67280448 | eb29566bd212e467ee45c9e84a77eb2a92901bfb9fb93b5eeda2a69ddad5747d | compiled DLA graph (`dla_compiler` output) for the flag model | `2-remote-lab/03-training/compile.sh flag` |
-| `fruit-v1/AGX5_Small_k16c16_sb20480.arch` | `$DLA_ARCH` | 2046 | eaee702fbd4e8168bfb42a16248d88aba5f5eedbf6f38f818713b1deecf330ea | DLA architecture file: k16 c16, stream buffer 20480. Custom, not one of the AI Suite 2025.3.1 example architectures. Used by the Part 2 camera design. | comes with the CoreDLA reference design for the DE25-Nano, see [2-07](guides/2-remote-lab/2-07-paper-results-reference.md) section 2.3 |
+| `fruit-v1/AGX5_Small_k16c16_sb20480.arch` | `$DLA_ARCH` | 2046 | eaee702fbd4e8168bfb42a16248d88aba5f5eedbf6f38f818713b1deecf330ea | DLA architecture file: k16 c16, stream buffer 20480. Custom, not one of the AI Suite 2025.3.1 example architectures. Used by the Part 2 camera design. | comes with the CoreDLA reference design for the DE25-Nano, see [2-07](guides/2-remote-lab/2-07-measurement-results-reference.md) section 2.3 |
 | `runtime/libcoreDlaRuntimePlugin.so` | under `$DLA_RUNTIME` | 16782976 | 69fc303ad4c858ea4983d3994a8c18b100a9a27bffbd4df95ece27a0ae11174c | CoreDLA runtime plugin (HPS build) | [1-03a](guides/1-coredla-bringup/1-03a-runtime-build.md) |
 | `runtime/libcoreDLAHeteroPlugin.so` | under `$DLA_RUNTIME` | 14106160 | b7f4d59a0035f84e34dede49618a676f341ea3a16d88920a64e29c4823b4e1f5 | CoreDLA hetero plugin | [1-03a](guides/1-coredla-bringup/1-03a-runtime-build.md) |
 | `runtime/libhps_platform_mmd.so` | under `$DLA_RUNTIME` | 745648 | 329a215bf7dbf04b48959d7b3e2e78647efdb4e40867ecb6004971efca24ecb7 | HPS MMD, with our patch | [1-03a](guides/1-coredla-bringup/1-03a-runtime-build.md), patch in [1-01](guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 3 |

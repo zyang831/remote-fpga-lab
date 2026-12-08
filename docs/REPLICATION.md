@@ -1,6 +1,6 @@
 # Replicating the remote FPGA lab
 
-Start here. This page gives the build order, the checks that tell you each part works, and the scripts behind the paper's numbers. Each step names the guide that has the details. Open a guide only when a step sends you there.
+Start here. This page gives the build order, the checks that tell you each part works, and the scripts behind our reported numbers. Each step names the guide that has the details. Open a guide only when a step sends you there.
 
 Part 1 takes several days, most of it unattended builds. Part 2 takes about a day.
 
@@ -19,7 +19,7 @@ flowchart LR
 ```
 
 - **Part 1: CoreDLA and remote programming.** The board runs CoreDLA inference. It accepts new bitstreams and models over the network through Mender. Part 1 ends with the six [Part 1 checks](#part-1-checks).
-- **Part 2 (optional): the remote lab.** The lab backend, the web UI, the camera live view and the paper's measurements. Part 2 needs a working Part 1.
+- **Part 2 (optional): the remote lab.** The lab backend, the web UI, the camera live view and the measurements. Part 2 needs a working Part 1.
 
 The repository uses the same split. `1-coredla-bringup/` holds the sources for steps 1 and 2. `2-remote-lab/` holds everything after that. Terms are defined in the [glossary](GLOSSARY.md).
 
@@ -77,7 +77,7 @@ Secrets do not go in `lab.env`. See [Secrets and local settings](#secrets-and-lo
 
    The MMD patch to the vendor runtime is not published. Apply the change that [1-01-fabric-coredla-runbook](guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 3 describes under "MMD: no device".
 4. **Models.** `2-remote-lab/02-models/fruit-v1` and `2-remote-lab/02-models/flag` hold the OpenVINO IR (ResNet-18 weights) and `categories.txt`. Fruit has 15 classes and flag has 31.
-   1. Compile each model for the DLA with `2-remote-lab/03-training/compile.sh <name>`. Use the architecture of your step 1 design (`AGX5_Small_NoSoftmax`). The paper's camera board used `AGX5_Small_k16c16_sb20480` (Part 2).
+   1. Compile each model for the DLA with `2-remote-lab/03-training/compile.sh <name>`. Use the architecture of your step 1 design (`AGX5_Small_NoSoftmax`). Our camera board used `AGX5_Small_k16c16_sb20480` (Part 2).
    2. Package it with `2-remote-lab/05-ota-artifacts/build-model.sh <name>`. The package goes to `build/`.
 
    To train your own model, see [`2-remote-lab/03-training/README.md`](../2-remote-lab/03-training/README.md).
@@ -152,7 +152,7 @@ Run the scripts from `2-remote-lab/07-evidence/`.
 |---|---|---|
 | environment and board-PC clock offset | `harness.py env`, `harness.py offset` | `data/env.md` |
 | model switch (40, fruit/flag) and bitstream (24, 6 designs), 1 s gaps (phase-locked to the 5 s poll) | `run_D2.py model 40`, `run_D2.py bit 24` | `data/D2-*` |
-| same, random 0-5 s gaps (the series the paper reports) | `run_D2b.py bit 24`, `run_D2b.py model 40` | `data/D2b-*`, `data/D2b-summary.md`, `data/D2b-journal-follow.txt` |
+| same, random 0-5 s gaps (the reported series) | `run_D2b.py bit 24`, `run_D2b.py model 40` | `data/D2b-*`, `data/D2b-summary.md`, `data/D2b-journal-follow.txt` |
 | stage breakdown (10 per type) | `run_D3.py model 10`, `run_D3.py bit 10`, `analyze_D3.py` | `data/D3-*`, `data/D3-summary.md` |
 | upload rejection matrix | `run_D4.py all 3` | `data/D4-matrix`, `data/D4-summary.md` |
 | flag mismatches, board vs CPU | `analyze_flags.py board\|cpu\|compare` (images in `2-remote-lab/03-training/flag-images`) | `data/D5-flag` |
@@ -173,7 +173,7 @@ Notes:
 
 - `run_D8.py stall` needs `sudo tc` on the lab PC interface that faces the board. It removes the throttle when it exits.
 - Your numbers will differ with the network, the board and the Mender poll interval (5 s here). Compare medians and ranges, not single runs.
-- The earlier single-trial figures are in [2-07-paper-results-reference](guides/2-remote-lab/2-07-paper-results-reference.md).
+- The earlier single-trial figures are in [2-07-measurement-results-reference](guides/2-remote-lab/2-07-measurement-results-reference.md).
 
 ## Secrets and local settings
 

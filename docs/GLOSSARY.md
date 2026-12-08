@@ -62,4 +62,4 @@ Terms, file types and IDs used in the guides, in alphabetical order within each 
 
 ## Experiment IDs
 
-The measurement scripts and data use **D** IDs (`run_D2.py`, `data/D2b-summary.md`). [2-07-paper-results-reference](guides/2-remote-lab/2-07-paper-results-reference.md) uses **E** IDs (E1 to E14) for the paper's results. The [07-evidence README](../2-remote-lab/07-evidence/README.md) lists each D ID with its script.
+The measurement scripts and data use **D** IDs (`run_D2.py`, `data/D2b-summary.md`). [2-07-measurement-results-reference](guides/2-remote-lab/2-07-measurement-results-reference.md) uses **E** IDs (E1 to E14) for the reported results. The [07-evidence README](../2-remote-lab/07-evidence/README.md) lists each D ID with its script.

@@ -1,6 +1,6 @@
 # Part 2: OTA and the remote lab
 
-Everything after Part 1 check 2: the inference server, the models, the board services, Mender OTA, the lab backend and the paper's measurements. The folder numbers follow the build order in [docs/REPLICATION.md](../docs/REPLICATION.md).
+Everything after Part 1 check 2: the inference server, the models, the board services, Mender OTA, the lab backend and the measurements. The folder numbers follow the build order in [docs/REPLICATION.md](../docs/REPLICATION.md).
 
 | folder | contents | guide |
 |---|---|---|
@@ -10,6 +10,6 @@ Everything after Part 1 check 2: the inference server, the models, the board ser
 | [`04-board-services/`](04-board-services/README.md) | systemd units, Mender update modules and overlays for the board | its README |
 | [`05-ota-artifacts/`](05-ota-artifacts/README.md) | scripts that build and deploy Mender artifacts | [2-05-mender-ota-tailscale](../docs/guides/2-remote-lab/2-05-mender-ota-tailscale.md) |
 | [`06-backend/`](06-backend/README.md) | lab backend and web UI | REPLICATION step 7 |
-| [`07-evidence/`](07-evidence/README.md) | measurement scripts and data behind the paper | [2-07-paper-results-reference](../docs/guides/2-remote-lab/2-07-paper-results-reference.md) |
+| [`07-evidence/`](07-evidence/README.md) | measurement scripts and data | [2-07-measurement-results-reference](../docs/guides/2-remote-lab/2-07-measurement-results-reference.md) |
 
 The host scripts read their paths and addresses from [`lab.env`](../lab.env). Built artifacts go to `build/` at the repository root.

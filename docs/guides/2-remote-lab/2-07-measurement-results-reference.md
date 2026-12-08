@@ -1,20 +1,19 @@
-# How each number in the paper was obtained
+# How each measured result was obtained
 
-This is a reference for the paper's quantitative results (E1 to E14). To run the measurement scripts, start from [REPLICATION.md](../../REPLICATION.md#reproduce-the-measurements) and the [07-evidence README](../../../2-remote-lab/07-evidence/README.md), which use D IDs.
+This is a reference for our quantitative results (E1 to E14). To run the measurement scripts, start from [REPLICATION.md](../../REPLICATION.md#reproduce-the-measurements) and the [07-evidence README](../../../2-remote-lab/07-evidence/README.md), which use D IDs.
 
-Paper: *A Self-Standing Remote FPGA Laboratory Using Over-the-Air Updates, with an Edge AI Case Study* (`DRAFT.md`).
-Written 2026-10-03 from the repository, the lab-backend repository, and the measurement notes. This guide says how each number in the paper was obtained and how an independent party can obtain a comparable one.
+Written 2026-10-03 from the repository, the lab-backend repository, and the measurement notes. This guide says how each number was obtained and how an independent party can obtain a comparable one.
 
 ## 0. How to read this guide
 
 - **Goal: same method, not same numbers.** Times depend on the network link, SD card, host PC and board unit. A replication is valid if the procedure is the same, the conditions in Section 3 are met, and the result falls inside the acceptance band given for each experiment. The bands are deliberately wide.
-- Every experiment has: *claim* (what the paper says), *what is measured* (where the clock starts and stops), *procedure*, *acceptance*, *original evidence* (where our record lives), and *caveats*.
+- Every experiment has: *claim* (the result we recorded), *what is measured* (where the clock starts and stops), *procedure*, *acceptance*, *original evidence* (where our record lives), and *caveats*.
 - Section 16 lists what is **not** reproducible from the repository, and where our own record is only a summary. Read it before treating a number as raw data.
 - Paths are relative to the repository root. When this record was written, the backend was a separate repository, `lab-backend`. It is now `2-remote-lab/06-backend/`, and the paths below use that name. The measurement notes (`notes/`) are now in `2-remote-lab/07-evidence/` (scripts) and `2-remote-lab/07-evidence/data/` (summaries).
 
 ## 1. Result map
 
-| # | Paper claim (section / table) | Experiment | n | Section here |
+| # | Result (original section / table) | Experiment | n | Section here |
 |---|---|---|---|---|
 | 1 | Student bitstream programmed in 7.0–9.7 s, mean 8.9 (VI-A, Table IV) | E1 | 20 | 4 |
 | 2 | Model switch 26–40 s, mean 29, all succeed (VI-A, Table IV) | E2 | 40 | 5 |
@@ -50,7 +49,7 @@ A replication on a different Agilex 5 board, or on any SoC-FPGA board with a Lin
 
 | Component | Version / source |
 |---|---|
-| Repo | `edge-ai-demo`, branch `master`, commit `2e809e8` (working tree also holds uncommitted paper files only) |
+| Repo | `edge-ai-demo`, branch `master`, commit `2e809e8` (working tree also holds uncommitted report files only) |
 | lab-backend | commit `1cd01b9` (restore artifact, RBF pre-check, abort on timeout) |
 | Board OS | Ubuntu 22.04.3, vendor kernel `6.12.11-gd7d192a9ddd9-dirty` (built 2026-09-27) |
 | Mender | client 5.1.0 on the board (`mender-client4` package); server open-source in Docker, image tag `main` (version not pinned; do not compare against a specific release) |
@@ -73,7 +72,7 @@ The repository does not contain (gitignored): `*.rbf`, `*.bin`, `*.mender`, `bui
 
 Record these before starting; if one fails the run is not comparable.
 
-1. Board on **direct Ethernet** to the lab PC (not a relay, VPN or Wi-Fi). Our earlier configuration over a Tailscale relay needed about 2.5 min per model switch and is not the paper's condition (Section VII-C).
+1. Board on **direct Ethernet** to the lab PC (not a relay, VPN or Wi-Fi). Our earlier configuration over a Tailscale relay needed about 2.5 min per model switch and is not the condition of the reported results (Section VII-C).
 2. The timing client runs **on the lab PC** and talks to `http://localhost:8000` (the backend), as the web page does.
 3. Board idle on a catalog model (check below), exactly one session active, nobody else in the queue, no browser tab streaming the camera.
 4. Mender device `accepted`, backend `GET /config` returns `"mender_problems": []`.
@@ -135,7 +134,7 @@ awk '{s+=$3; if(min==""||$3<min)min=$3; if($3>max)max=$3; if($2!~/ok/)bad++} END
 
 ## 6. E3: own model, upload to live
 
-**Claim.** 10 uploads of the notebook's fruit-v1 model under unique names: upload to live 45.4, 31.8, 31.8, 30.0, 31.0, 31.1, 31.7, 29.0, 32.8, 31.3 s; mean 32.6, median 31.5. The paper reports 29–45 s.
+**Claim.** 10 uploads of the notebook's fruit-v1 model under unique names: upload to live 45.4, 31.8, 31.8, 30.0, 31.0, 31.1, 31.7, 29.0, 32.8, 31.3 s; mean 32.6, median 31.5. We recorded 29–45 s.
 
 **Measured.** Client time from just before `POST /session/model/upload` to the moment `GET /session/model` returns the new model's name. It includes the server-side validation, CPU smoke test, `dla_compiler` run, artifact build, upload to Mender, deployment and the on-board import.
 
@@ -288,14 +287,14 @@ This is a reading task, not a measurement.
 4. Counts: 16 of the first 19 keep a host beside the board and 14 of those program the board through it. The three added systems (Young22, Samayoa23, Ji26) have no per-board host, so 16 of 22 and 14 of 22. Zero of 22 mention OTA, Mender, SWUpdate or RAUC for design delivery (near misses are listed in the audit: future work in Kang, Di's RPyC bitstream push, and others).
 5. Judgement calls an independent reader may decide differently: Yang (board count not stated), Cruz (unit count not stated), Lorens (garbled text), Oballe-Peinado (Raspberry Pi as programmer is inferred), and Chamunorwa and Jacobs (host present, programming path not stated). Flipping any of these changes the counts by at most one; the qualitative claim ("most keep a host") does not change.
 
-**Acceptance.** A reader following the definitions gets 16 ± 1 of 22 and 14 ± 1 of 22, and 0 for OTA. Document any difference with the paper and its page.
+**Acceptance.** A reader following the definitions gets 16 ± 1 of 22 and 14 ± 1 of 22, and 0 for OTA. Document any difference with the original record.
 
 ## 13. E13: sizes and constants
 
-| Value in paper | How to check |
+| Recorded value | How to check |
 |---|---|
 | DLA bitstream artifact about 3.6 MB; model artifact about 60 MB; runtime about 62 MB | `ls -l build/*.mender` after `2-remote-lab/05-ota-artifacts/build-model.sh`, `build-runtime.sh`. Ours: 3,584,512 B (DLA bitstream artifact), 59.8–62.4 MB (catalog models, ResNet-18), 62.6 MB (runtime) |
-| Student artifacts 0.8–1.5 MB | `mender-artifact read` on artifacts built from your bitstreams; ours 0.77–1.5 MB. The paper's Table IV row says 1.4–1.5 MB for the three designs used in E1 |
+| Student artifacts 0.8–1.5 MB | `mender-artifact read` on artifacts built from your bitstreams; ours 0.77–1.5 MB. The original Table IV row says 1.4–1.5 MB for the three designs used in E1 |
 | Restore artifact 5 KB (5,120 B) | E4 |
 | RBF accepted only with header `95 48 29 62 50 00 00 00` and at least 1 MiB | `2-remote-lab/06-backend/config.py`; E6 |
 | Slot 20 min, no-show 2 min, deploy timeout 15 min, release retries 5 min | `2-remote-lab/06-backend/config.py` (`SESSION_SECONDS` 1200, `ACK_GRACE_SECONDS` 120, `RELEASE_RETRIES` 10 x `RELEASE_RETRY_SECONDS` 30), 900-s deployment timeout is the default of `poll_until_finished` in `2-remote-lab/06-backend/mender_client.py` |
@@ -308,7 +307,7 @@ Unit tests of the backend rules: `cd 2-remote-lab/06-backend && .venv/bin/python
 
 Check them in the cited PDFs (all in `Remote FPGA Lab Papers/`): Mender-FPGA (29 MB full image, 66 s over a 10 Mbps link, delta about 2 MB: Rathor and Sinha, iSES 2024); Kang and Luo (bitstream download 6–8 s for 2–3 MB, file 16); Ji et al. (programming latency 1.8–2.34 times lower than JTAG, 15 boards, 69 valid survey responses from 91 students). The paper makes no performance comparison with them (Mender-FPGA's figure is over 10 Mbps, ours over Ethernet), only a statement of order of magnitude for Kang and Luo.
 
-## 15. Not reported in the paper (do not look for it)
+## 15. Not measured (do not look for it)
 
 Runtime install time (never timed), the 10-cycle soak, the forced-hang recovery test (Step 5), the watchdog and panic-reset times, the CoreDLA stall after about 622,000 frames, partial reconfiguration, and catalog accuracy against ground truth. Their records exist in `docs/archive/OTA_HARDENING_PLAN.md` but the paper does not rely on them.
 
@@ -317,7 +316,7 @@ Runtime install time (never timed), the 10-cycle soak, the forced-hang recovery 
 1. E1 and E3 have a measurement script (`2-remote-lab/07-evidence/measure_VI.py`) and a summary (`2-remote-lab/07-evidence/data/MEASURE_VI.md`); the raw console output was not saved. E3 individual times are listed in the note.
 2. E2 (40 switches) is documented by one summary line in `docs/archive/DEMO_STRESS_TEST_PLAN.md`. The per-switch times were not kept in the repository; the loop is reconstructed from the stress-test plan.
 3. E4–E6 times come from the backend log and Mender deployment records on 2026-09-30 and 2026-10-01 (hardening runs, one to two trials each). The backend log `2-remote-lab/06-backend/uvicorn.log` is not archived with the paper.
-4. E7: the paper's 97 ms and 239 ms are the values recorded in the demo optimisation plan and training README. They are single board-side latency means, not distributions.
+4. E7: the 97 ms and 239 ms are the values recorded in the demo optimisation plan and training README. They are single board-side latency means, not distributions.
 5. E9 and E10 are single runs with no archived seed or client script. They support "the pipeline works", not a statistic.
 6. The "about 2.5 min" model switch of the earlier configuration (ResNet-50 over a relayed link) is from `docs/archive/MENDER_FPGA_OTA_RESEARCH.md` and `docs/archive/DEMO_OPTIMIZATION_PLAN.md`; it cannot be reproduced now that the board is on direct Ethernet and the catalog is ResNet-18.
 7. Everything is for one board at one site. Variation between boards, SD cards, and users was not measured.

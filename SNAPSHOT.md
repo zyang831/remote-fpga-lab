@@ -1,6 +1,6 @@
-# Paper-version snapshot
+# Snapshot
 
-This repository is a snapshot of two working repositories at the time of the paper. Their working trees had uncommitted changes then. So this repository is the snapshot itself, not a copy of the base commits.
+This repository is a snapshot of two working repositories when this work was finished. Their working trees had uncommitted changes then. So this repository is the snapshot itself, not a copy of the base commits.
 
 | source repository | base commit | changes on top |
 |---|---|---|

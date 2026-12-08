@@ -1,6 +1,6 @@
 # Remote FPGA lab: OTA-updated CoreDLA classifier on a DE25-Nano
 
-This repository holds the code, configuration, models, data and measurement scripts for the paper's remote FPGA lab. Students reprogram a Terasic DE25-Nano board with their own bitstreams, and retrain its image classifier, over the network. Each change reaches the board as a Mender OTA update. A FastAPI lab backend and a web UI run the sessions.
+This repository holds the code, configuration, models, data and measurement scripts for a remote FPGA lab. Students reprogram a Terasic DE25-Nano board with their own bitstreams, and retrain its image classifier, over the network. Each change reaches the board as a Mender OTA update. A FastAPI lab backend and a web UI run the sessions.
 
 **Start with [`docs/REPLICATION.md`](docs/REPLICATION.md).** It gives the build order and the checks.
 
@@ -20,7 +20,7 @@ Some files cannot be published: bitstreams, compiled graphs, the vendor runtime 
 | `2-remote-lab/04-board-services/` | systemd units, Mender update modules, overlay sources, board setup |
 | `2-remote-lab/05-ota-artifacts/` | scripts that build and deploy Mender artifacts |
 | `2-remote-lab/06-backend/` | lab backend (FastAPI, queue, Mender client, upload checks), web UI, tests, env template |
-| `2-remote-lab/07-evidence/` | measurement harness, run scripts and the per-run CSVs behind the paper's tables |
+| `2-remote-lab/07-evidence/` | measurement harness, run scripts and the per-run CSVs behind the reported results |
 | `docs/` | replication guides (`docs/guides/`, index in `docs/README.md`) and design notes (`docs/archive/`) |
 | `lab.env` | host paths and addresses that the scripts read. Edit it once for your lab PC. |
 
@@ -37,4 +37,4 @@ Our code is MIT (`LICENSE`). Third-party material keeps its own licence:
 
 This project is not affiliated with or endorsed by Terasic, Altera or Mender. The names are trademarks of their owners.
 
-The paper-version snapshot and the old folder names are in [`SNAPSHOT.md`](SNAPSHOT.md).
+The snapshot and the old folder names are in [`SNAPSHOT.md`](SNAPSHOT.md).
