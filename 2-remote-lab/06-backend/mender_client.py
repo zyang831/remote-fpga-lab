@@ -296,7 +296,7 @@ async def _cli(args: list[str]) -> str | None:
     # sitting out the 900 s deploy timeout (the backend only reports these).
     if problems := await preflight():
         return "; ".join(problems)
-    say = lambda s: print("  board:", s, flush=True)  # noqa: E731
+    say = lambda s: print("  board:", s, flush=True)
     if args[0] == "deploy":
         return await deploy_target(args[1], say)
     rbf = Path(args[1])

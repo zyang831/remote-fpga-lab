@@ -20,7 +20,7 @@ COLS = ["index", "input", "sha256", "result", "seconds", "env", "warmup"]
 # The backend's modules (mender_client, config) and the repo's lab.env, via labenv.
 BACKEND_DIR = os.path.normpath(os.path.join(HERE, "..", "06-backend"))
 sys.path.insert(0, BACKEND_DIR)
-import labenv  # noqa: E402  sets REPO_ROOT and the lab.env defaults
+import labenv  # sets REPO_ROOT and the lab.env defaults
 REPO = str(labenv.REPO_ROOT)
 MODELS = os.path.join(REPO, "2-remote-lab", "02-models")
 BITSTREAMS = os.environ["BITSTREAM_DIR"]  # withheld .rbf files, see docs/NOT_INCLUDED.md
