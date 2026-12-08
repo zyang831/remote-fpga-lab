@@ -3,8 +3,8 @@
 End-to-end replication of the bootable CoreDLA SD card image: BSP sources →
 boot chain → rootfs → DLA-specific fixes → image assembly → flash.
 
-Merges `02b-sdcard-bsp-build.md` (original BSP build) and
-`02c-sdcard-image-changes.md` (the post-bake deltas) into one sequence, in the
+Merges `1-02b-sdcard-bsp-build.md` (original BSP build) and
+`1-02c-sdcard-image-changes.md` (the post-bake deltas) into one sequence, in the
 order you would actually run it. Both source docs remain for history.
 
 Approach: Terasic's validated boot chain (ATF/U-Boot/kernel/rootfs) +
@@ -108,7 +108,7 @@ no bus fault. Surfaces downstream as
 `CoreDlaDevice::CoreDlaDevice: Assertion 'numInstances_ >= 1' failed` in
 `dla_benchmark`/`streaming_inference_app`, and is easy to misdiagnose as a
 Platform Designer/qsys hardware bug (an earlier pass at this genuinely did —
-see `04-board-inference-services.md`). It is not; it is purely a stale devicetree
+see `2-04-board-inference-services.md`). It is not; it is purely a stale devicetree
 address.
 
 **Don't copy these values blindly** if your qsys layout differs — re-derive
@@ -299,7 +299,7 @@ nodes and the runtime dies at `Failed to open - /dev/uio0`.
 
 ### 9d. `app/` runtime payload (~513 MB)
 
-Built by `03a-runtime-build.md` (§§5–7); staged into
+Built by `1-03a-runtime-build.md` (§§5–7); staged into
 `rootfs_build/rootfs/home/terasic/app`, which is what lands in the image:
 
 - `dla_benchmark`, `streaming_inference_app`, `image_streaming_app`
@@ -411,10 +411,10 @@ Known mismatch to fix first: `coredla-fpga-up.sh` writes `my_overlay.dtb` to
 the overlay path, but the repo ships `fpga_full.dtbo`. Reconcile the names or
 the service fails on a fresh flash.
 
-**WiFi driver** — AIC8800D80, see `05-board-network-wifi.md`. No `aic8800`
+**WiFi driver** — AIC8800D80, see `2-04b-board-network-wifi.md`. No `aic8800`
 module in `/lib/modules`.
 
-**Mender / Tailscale** — see `06-mender-ota-tailscale.md`.
+**Mender / Tailscale** — see `2-05-mender-ota-tailscale.md`.
 
 ## Drift warning
 

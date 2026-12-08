@@ -1,6 +1,6 @@
 # DE25 Nano SD card image — changes on top of the Step 2 baseline
 
-`02b-sdcard-bsp-build.md` §9 documents how the *first* image was assembled.
+`1-02b-sdcard-bsp-build.md` §9 documents how the *first* image was assembled.
 It does not document what was changed afterwards. This file covers that
 delta.
 
@@ -44,7 +44,7 @@ options uio_pdrv_genirq of_id=generic-uio
 
 Without it `uio_pdrv_genirq` never binds the `compatible = "generic-uio"`
 DLA nodes, and the runtime fails at `Failed to open - /dev/uio0`.
-Referenced in `04-board-inference-services.md:191-193` as something that "should
+Referenced in `2-04-board-inference-services.md:191-193` as something that "should
 persist"; this is where it got persisted.
 
 ## Delta 3 — msgdma kernel modules staged
@@ -74,7 +74,7 @@ Load order matters: `altera-msgdma.ko` before `msgdma_userio.ko`.
   workaround for the board rootfs (Ubuntu 22.04, glibc 2.35) being older
   than what the SDK links against. Binaries run via
   `./sdklibs/ld-linux-aarch64.so.1 --library-path ./sdklibs:. ./dla_benchmark`
-  (see `03a-runtime-build.md` §§ on `sdklibs`).
+  (see `1-03a-runtime-build.md` §§ on `sdklibs`).
 - `resnet-50-tf/` — compiled models `resnet50_nosoftmax.bin`,
   `resnet50_softmax.bin` (147 MB each), `AGX5_Small_*.arch`, sample images
 
@@ -140,9 +140,9 @@ Verified absent from `matt/sdcard_v1.img`:
 
   Note `coredla-fpga-up.sh` writes `my_overlay.dtb` to the overlay path —
   make sure that name matches whatever dtbo you actually ship.
-- **WiFi driver** (`05-board-network-wifi.md`, AIC8800D80). No `aic8800`
+- **WiFi driver** (`2-04b-board-network-wifi.md`, AIC8800D80). No `aic8800`
   module in `/lib/modules`.
-- **Mender / Tailscale** (`06-mender-ota-tailscale.md`).
+- **Mender / Tailscale** (`2-05-mender-ota-tailscale.md`).
 
 ## Drift warning
 

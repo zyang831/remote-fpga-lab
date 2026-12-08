@@ -11,3 +11,7 @@ __pycache__/
 2-remote-lab/06-backend/.venv/
 2-remote-lab/06-backend/uploads/
 2-remote-lab/06-backend/uvicorn.log
+# compiled on the lab PC for board_setup.sh
+/2-remote-lab/04-board-services/*.dtbo
+/2-remote-lab/04-board-services/*.dtb
+/2-remote-lab/04-board-services/boot.scr.uimg

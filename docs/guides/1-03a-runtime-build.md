@@ -3,7 +3,7 @@
 Cross-builds the userspace CoreDLA runtime (`dla_benchmark`, plugins,
 streaming demo apps) for aarch64 using a Yocto Poky SDK toolchain, then
 deploys it onto the board's manually-built rootfs (see
-`02b-sdcard-bsp-build.md` — this is *not* a Yocto machine image, so none of
+`1-02b-sdcard-bsp-build.md` — this is *not* a Yocto machine image, so none of
 this happens automatically via a `.wic`/`create_hps_image.sh` flow).
 
 Workspace: `$TOP=/home/<user>/coredla_work`, FPGA AI Suite install at
@@ -33,7 +33,7 @@ Not a boot image — reuses Altera's `agilex5_mk_a5e065bb32aes1` Yocto machine
 purely for its SDK output (matching Agilex5 silicon, board-agnostic
 toolchain). Full pitfall chain (host glibc breaking `pseudo`, AppArmor
 userns, dubious ownership, locale, root check, paste-kills-build) is in
-`02b-sdcard-bsp-build.md`'s Yocto Poky SDK appendix — follow that section
+`1-02b-sdcard-bsp-build.md`'s Yocto Poky SDK appendix — follow that section
 end to end. Output lands at:
 
 ```
@@ -131,7 +131,7 @@ There's no `create_hps_image.sh`/`.wic` flow for this manual rootfs, but its
 rsync file list (lines ~423-466 of `runtime/create_hps_image.sh`) is the
 proven set of files to deploy — reuse it, just re-rooted. Vendor default is
 `/home/root/app` (Yocto's default user); this rootfs's actual user is
-`terasic` (UID 1000, see `02b-sdcard-bsp-build.md`), so target
+`terasic` (UID 1000, see `1-02b-sdcard-bsp-build.md`), so target
 `/home/terasic/app` instead.
 
 ```bash

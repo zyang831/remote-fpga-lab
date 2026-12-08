@@ -1,6 +1,6 @@
 # Archive
 
-Design plans, research notes, test plans and a development log from building the lab. The replication does not need them. They stay because [`../guides/07-paper-results-reference.md`](../guides/07-paper-results-reference.md) cites several as original evidence.
+Design plans, research notes, test plans and a development log from building the lab. The replication does not need them. They stay because [`../guides/2-07-paper-results-reference.md`](../guides/2-07-paper-results-reference.md) cites several as original evidence.
 
 | file | what it is |
 |---|---|

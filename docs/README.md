@@ -1,26 +1,39 @@
 # Documentation
 
-Start with [REPLICATION.md](REPLICATION.md): build order, pass/fail checks, measurement scripts. Open a guide only when a step there names it. Guide numbers follow the REPLICATION.md steps (the "RUNBOOK" in REPLICATION.md is guide 01).
+Start with [REPLICATION.md](REPLICATION.md). It gives the build order and the checks. Open a guide below only when a REPLICATION step names it.
 
-## Part 1 guides (`guides/`, in build order)
-| no. | guide | task | REPLICATION step |
-|---|---|---|---|
-| 01 | [01-fabric-coredla-runbook](guides/01-fabric-coredla-runbook.md) | build the CoreDLA fabric design, run `dla_benchmark` | 1 |
-| 02a | [02a-sdcard-image-guide](guides/02a-sdcard-image-guide.md) | build and flash the SD image (start here for step 2) | 2 |
-| 02b | [02b-sdcard-bsp-build](guides/02b-sdcard-bsp-build.md) | build the HPS Linux BSP | 2 |
-| 02c | [02c-sdcard-image-changes](guides/02c-sdcard-image-changes.md) | changes made after the first image | 2 |
-| 03a | [03a-runtime-build](guides/03a-runtime-build.md) | cross-build the CoreDLA runtime | 3 |
-| 03b | [03b-yocto-sdk-build](guides/03b-yocto-sdk-build.md) | build the Yocto SDK used by 03a and the benchmarks | 3 |
-| 04 | [04-board-inference-services](guides/04-board-inference-services.md) | run inference, install board services | 4, 5 |
-| 05 | [05-board-network-wifi](guides/05-board-network-wifi.md) | USB Wi-Fi dongle bring-up | Board network |
-| 06 | [06-mender-ota-tailscale](guides/06-mender-ota-tailscale.md) | Mender server, client and Tailscale | 6 |
+Guide names follow the repository. The first number is the part (1 or 2). The second number matches the repository folder that the guide works with.
+
+## Part 1 guides: CoreDLA bring-up
+
+| guide | what it does | REPLICATION step |
+|---|---|---|
+| [1-01-fabric-coredla-runbook](guides/1-01-fabric-coredla-runbook.md) | Builds the CoreDLA fabric design and runs `dla_benchmark` on the board. | 1, check 2 |
+| [1-02a-sdcard-image-guide](guides/1-02a-sdcard-image-guide.md) | Builds and flashes the SD image. This is the complete guide for step 2. | 2 |
+| [1-02b-sdcard-bsp-build](guides/1-02b-sdcard-bsp-build.md) | Records how the first BSP image was built, before the fixes. Reference only. | 2 |
+| [1-02c-sdcard-image-changes](guides/1-02c-sdcard-image-changes.md) | Lists what changed between the first image and the final one. | 2 |
+| [1-03b-yocto-sdk-build](guides/1-03b-yocto-sdk-build.md) | Builds the Yocto SDK (the cross-compile toolchain). Do this before 1-03a. | 3 |
+| [1-03a-runtime-build](guides/1-03a-runtime-build.md) | Cross-builds the CoreDLA runtime and copies it to the board. | 3 |
+
+## Part 2 guides: OTA and the remote lab
+
+| guide | what it does | REPLICATION step |
+|---|---|---|
+| [2-04-board-inference-services](guides/2-04-board-inference-services.md) | Runs inference on the board and installs the board services. | 4, 5 |
+| [2-04b-board-network-wifi](guides/2-04b-board-network-wifi.md) | Brings up the USB Wi-Fi dongle. | Board network |
+| [2-05-mender-ota-tailscale](guides/2-05-mender-ota-tailscale.md) | Sets up the Mender server, the Mender client and Tailscale. | 6 |
+| [2-07-paper-results-reference](guides/2-07-paper-results-reference.md) | Explains how each number in the paper was obtained and how to reproduce it. | measurements |
 
 ## Reference
+
 | file | content |
 |---|---|
-| [NOT_INCLUDED.md](NOT_INCLUDED.md) | files not in the repository, with sha256 and rebuild path |
-| [07-paper-results-reference](guides/07-paper-results-reference.md) | how each paper number was obtained and how to reproduce it (Part 2) |
-| [../2-remote-lab/07-evidence/data/env.md](../2-remote-lab/07-evidence/data/env.md) | measured software and hardware versions |
+| [GLOSSARY.md](GLOSSARY.md) | terms and file types used in the guides |
+| [NOT_INCLUDED.md](NOT_INCLUDED.md) | files not in the repository, with sha256, where to put them and how to rebuild them |
+| [`lab.env`](../lab.env) | host paths and addresses that the scripts read |
+| [`env.md`](../2-remote-lab/07-evidence/data/env.md) | measured software and hardware versions |
+| [`07-evidence/README.md`](../2-remote-lab/07-evidence/README.md) | experiment IDs (D2 to D15) and their scripts |
 
 ## Archive
-[archive/](archive/README.md): design plans and research notes. Not needed to replicate.
+
+[archive/](archive/README.md) holds design plans and research notes. You do not need them to replicate the work. They use the folder names from before the reorganisation. [SNAPSHOT.md](../SNAPSHOT.md) maps the old names to the new ones.

@@ -290,7 +290,7 @@ where the DLA IP landed — the generic FPGA AI Suite devicetree patch
 (`coredla-agilex5-dts.patch`, applied in Step 2 §3) doesn't know about that
 and assumes a default offset that's only correct when the DLA IP is the
 *only* thing in the window. Full detail + the fix now in
-`02b-sdcard-bsp-build.md` §3 (search "Confirmed bug").
+`1-02b-sdcard-bsp-build.md` §3 (search "Confirmed bug").
 
 **Verify before trusting `0x20014000` vs `0x20020000` on any other build** —
 these are specific to this board's qsys layout, re-derive from your own

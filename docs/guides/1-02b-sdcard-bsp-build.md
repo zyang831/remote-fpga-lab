@@ -73,7 +73,7 @@ values), not an obvious bus fault. Shows up downstream as
 `CoreDlaDevice::CoreDlaDevice: Assertion 'numInstances_ >= 1' failed` in
 `dla_benchmark`/`streaming_inference_app` — easy to misdiagnose as a
 Platform Designer/qsys hardware bug (an earlier pass at this genuinely did,
-see `04-board-inference-services.md`). It is not — it's purely this devicetree
+see `2-04-board-inference-services.md`). It is not — it's purely this devicetree
 patch's address being stale for this board's specific integration.
 
 **Fix:** after applying the patch, correct the `coredla0` node manually:

@@ -253,7 +253,7 @@ Tailscale itself needs only **outbound 443** to the coordination/DERP servers an
 
 ### 2.1 Install Tailscale, pre-auth key, boot persistence
 
-**Before you start (board side).** The board needs working internet (see `05-board-network-wifi.md`, "Quick path"), a correct clock, and `curl` (stock image: `sudo apt-get install -y curl`). You type these commands on the board's console (serial cable or ssh), not on your PC.
+**Before you start (board side).** The board needs working internet (see `2-04b-board-network-wifi.md`, "Quick path"), a correct clock, and `curl` (stock image: `sudo apt-get install -y curl`). You type these commands on the board's console (serial cable or ssh), not on your PC.
 
 **Two ways to sign the board in to your Tailscale account.** Use either one with `tailscale up` below:
 - *Login URL (no secret to handle, good for a one-off board):* run `sudo tailscale up --hostname=coredla` with no key. It prints `To authenticate, visit: https://login.tailscale.com/a/...`. Open that link in any browser where you are logged in to Tailscale and approve. The command itself may time out after ~20 s with `timeout waiting for Tailscale service to enter a Running state`; that is normal, the link stays valid.

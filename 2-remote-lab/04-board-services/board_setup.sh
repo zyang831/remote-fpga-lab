@@ -1,6 +1,7 @@
 #!/bin/sh
 # One-shot board install for Phase 0. Run as root ON THE BOARD from a dir
-# holding every file in this mender/ directory plus ../prebuilt/boot.scr.uimg.
+# holding every file in this directory plus the compiled overlay_dla.dtbo,
+# socfpga_agilex5_de25_nano.nodla.dtb and boot.scr.uimg (see README.md).
 # Idempotent. Reboot afterwards (base dtb + boot script change).
 set -eu
 cd "$(dirname "$0")"

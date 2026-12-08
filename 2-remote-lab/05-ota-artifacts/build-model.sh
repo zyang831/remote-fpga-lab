@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build a coredla-model artifact from ../02-models/<name>/: ../build/coredla-model-<name>-<ver>.mender.
+# Build a coredla-model artifact from ../02-models/<dir>/: ../build/coredla-model-<name>-<ver>.mender,
+# <name> read from <dir>/name.
 # Model dir: graph.bin (dla_compiler output), categories.txt, one *.arch, name.
 # The DLA bitstream + overlay are the same for every model (arch fixed).
 #   ./build-model.sh imagenet
@@ -15,7 +16,7 @@ for f in graph.bin categories.txt name; do [ -f "$M/$f" ] || { echo "missing $M/
 mkdir -p build
 ARCH=$(ls "$M"/*.arch)
 VER=$(cat "$M/graph.bin" "$M/categories.txt" "$ARCH" "$RBF" "$DTB" | sha256sum | cut -c1-8)
-NAME=coredla-model-$1-$VER
+NAME=coredla-model-$(cat "$M/name")-$VER   # catalog name: fruit-v1/name is "fruit"
 STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
 cp "$RBF" "$STAGE/output_design.core.rbf"; cp "$DTB" "$STAGE/my_overlay.dtb"   # names fixed by the board module
 mender-artifact write module-image -T coredla-model -t de25-nano -n "$NAME" -o build/$NAME.mender \

@@ -88,7 +88,7 @@ sudo modprobe aic8800_fdrv; sleep 8; ip -br a                # a wlx<mac> interf
 
 **6. Set the clock before anything uses HTTPS.** The stock board starts in 2023 and downloads fail certificate checks. On your PC run `date -u '+%Y-%m-%d %H:%M:%S'` (Git Bash) and on the board: `sudo date -u -s '<that value>'`.
 
-**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with `06-mender-ota-tailscale.md` §2.1.
+**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with `2-05-mender-ota-tailscale.md` §2.1.
 
 ## 1. Install tools on the board
 

@@ -1,6 +1,6 @@
 # Yocto Poky SDK Build — End-to-End Guide
 
-Source: consolidated from `02b-sdcard-bsp-build.md` Appendix, this device
+Source: consolidated from `1-02b-sdcard-bsp-build.md` Appendix, this device
 (host Ubuntu 24.04.4, kernel 6.17.0-1032-oem).
 
 ## Goal
@@ -160,5 +160,5 @@ runtime/scripts/hps/create_toolchain_file.sh embedded_arm_sdk
 - `scons` needed for ARM ComputeLibrary in OpenVINO cross-build:
   `sudo apt-get install -y scons`.
 
-Root doc: `02b-sdcard-bsp-build.md` — pitfalls 1–7 in Appendix section,
+Root doc: `1-02b-sdcard-bsp-build.md` — pitfalls 1–7 in Appendix section,
 exact line refs there if diffing against another device's run.
