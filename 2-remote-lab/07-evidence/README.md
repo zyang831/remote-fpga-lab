@@ -10,7 +10,7 @@ How to run them, and what to set up first, is in [REPLICATION.md](../../docs/REP
 |---|---|---|---|
 | D1 | network round-trip time and throughput to the board | `net_probe.py` | `data/D1-net/` |
 | D2 | model switch and bitstream programming time, 1 s gaps | `run_D2.py` | `data/D2-*` |
-| D2b | the same with random 0-5 s gaps. This is the reported series. | `run_D2b.py` | `data/D2b-*` |
+| D2b | the same with random 0-5 s gaps. This is the series used for the model-switch results (E2). | `run_D2b.py` | `data/D2b-*` |
 | D3 | where the time goes in one switch, stage by stage | `run_D3.py`, `analyze_D3.py`, `stage_pilot.py` (one-run pilot) | `data/D3-*` |
 | D4 | which bad uploads the backend rejects | `run_D4.py` | `data/D4-*` |
 | D5 | board labels against CPU labels, flag and fruit | `analyze_flags.py` | `data/D5-*` |
@@ -21,7 +21,7 @@ How to run them, and what to set up first, is in [REPLICATION.md](../../docs/REP
 | D12 | Mender server load with simulated devices | `run_D12.py` | `data/D12-*` |
 | D14 | D2b over Wi-Fi | `run_D2b.py` with `SERIES=D14-wifi` | `data/D14-*` |
 | D15 | own-model upload until the model is live | `run_D15.py` | `data/D15-*` |
-| VI | re-measured upload times for the original Section VI | `measure_VI.py` | `data/MEASURE_VI.md` |
+| VI | bitstream and own-model upload times (E1, E3) | `measure_VI.py` | `data/MEASURE_VI.md` |
 
 `data/env.md` records the software and hardware versions of the runs.
 
