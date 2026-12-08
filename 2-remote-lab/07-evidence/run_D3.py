@@ -9,22 +9,22 @@ M = [("pickup", r'Deployment with ID .* started'), ("install_start", r'Stopping 
      ("srv_ready", r'ready: input'), ("finished", r'finished with status')]
 PCM = ["t_request", "t_created", "t_download", "t_installing", "t_ok"]
 def epoch(line): return dt.datetime.fromisoformat(line.split()[0]).timestamp() - off
-j = h.join()
+lab = h.Lab()
 with h.Series(f"D3-{kind}", f"offset={off:+.3f}s") as s:
-    s.cleanup(lambda: h.finish(j))
+    s.cleanup(lab.finish)
     f = open(f"{s.dir}/stages.csv", "w", newline=""); w = csv.writer(f); w.writerow(["index", "input", "warmup", "result"] + PCM + [m for m, _ in M])
     for i in range(n + 1):
-        if (h.status(j)["seconds_left"] or 0) < 150: h.finish(j); time.sleep(40); j = h.join()
+        lab.fresh(150)
         if kind == "model": inp = ["flag", "fruit"][i % 2]
         else: inp = ["led-bouncing", "led-johnson", "ghrd"][i % 3]
         t0 = time.time(); tm = time.monotonic(); pc = {"t_request": t0}
         if kind == "model":
-            r = requests.post(f"{h.BACKEND}/session/model", params={"job_id": j}, json={"name": inp}); key = "model_state"
+            r = requests.post(f"{h.BACKEND}/session/model", params={"job_id": lab.j}, json={"name": inp}); key = "model_state"
         else:
-            r = requests.post(f"{h.BACKEND}/session/program", params={"job_id": j}, files={"bitstream": open(f"{R}/{inp}.core.rbf", "rb")}); key = "program_state"
+            r = requests.post(f"{h.BACKEND}/session/program", params={"job_id": lab.j}, files={"bitstream": open(f"{R}/{inp}.core.rbf", "rb")}); key = "program_state"
         res = "ok" if r.ok else f"fail:http{r.status_code}"
         while r.ok and time.monotonic() - tm < 300:
-            st_ = h.status(j); ph = st_["phase"] or ""; now = time.time()
+            st_ = h.status(lab.j); ph = st_["phase"] or ""; now = time.time()
             for k, pat in (("t_created", "asking"), ("t_download", "downloading"), ("t_installing", "installing")):
                 if pat in ph and k not in pc: pc[k] = now
             if st_[key] in ("ok", "failed"): pc["t_ok"] = now; res = "ok" if st_[key] == "ok" else "fail:failed"; break

@@ -141,6 +141,62 @@ def wait(j, key, every=0.25, limit=300, base=BACKEND):
 def finish(j, base=BACKEND): requests.post(f"{base}/session/finish", params={"job_id": j})
 
 
+class Lab:
+    """One backend session as a run script uses it. Each action returns "ok" or "fail:<why>",
+    ready to be the result of Series.timed. Usage:
+        lab = Lab(); s.cleanup(lab.finish)
+        lab.fresh(150); s.timed("flag", lambda: lab.switch("flag"))
+    """
+    def __init__(self, base=BACKEND):
+        self.base, self.j = base, join(base)
+
+    def fresh(self, need):
+        """Rejoin if fewer than `need` seconds of slot are left. The 40 s pause lets the
+        release (restore deploy) finish before the next session starts."""
+        if (status(self.j, self.base)["seconds_left"] or 0) < need:
+            finish(self.j, self.base); time.sleep(40); self.j = join(self.base)
+
+    def finish(self): finish(self.j, self.base)
+
+    def live(self):
+        """Name of the model the board's classifier reports (None while it has none)."""
+        return requests.get(f"{self.base}/session/model", timeout=5).json().get("name")
+
+    def switch(self, name, limit=300):
+        """Deploy a catalog model; ok only once the board reports it."""
+        r = requests.post(f"{self.base}/session/model", params={"job_id": self.j}, json={"name": name})
+        if not r.ok: return f"fail:http{r.status_code}"
+        res = wait(self.j, "model_state", limit=limit, base=self.base)
+        return res if res != "ok" else ("ok" if self.live() == name else "fail:not_live")
+
+    def program(self, rbf):
+        with open(rbf, "rb") as f:
+            r = requests.post(f"{self.base}/session/program", params={"job_id": self.j}, files={"bitstream": f})
+        return wait(self.j, "program_state", base=self.base) if r.ok else f"fail:http{r.status_code}"
+
+    def upload(self, ir_dir, name, limit=400):
+        """Upload an IR dir (model.xml, model.bin, categories.txt) as `name`; ok once the board runs it."""
+        files = {k: open(f"{ir_dir}/{f}", "rb") for k, f in
+                 (("model_xml", "model.xml"), ("model_bin", "model.bin"), ("categories", "categories.txt"))}
+        try:
+            r = requests.post(f"{self.base}/session/model/upload", params={"job_id": self.j}, data={"name": name}, files=files)
+        finally:
+            for f in files.values(): f.close()
+        if not r.ok: return f"fail:http{r.status_code}:{r.text[:80]}"
+        res = wait(self.j, "upload_state", limit=limit, base=self.base)
+        if res == "ok": res = wait(self.j, "model_state", limit=limit, base=self.base)
+        if res != "ok": return res
+        for _ in range(240):  # the board reloads the graph after the deploy reports ok
+            try:
+                if self.live() == name: return "ok"
+            except Exception: pass
+            time.sleep(0.5)
+        return "fail:not_live"
+
+    def delete(self, name):
+        requests.delete(f"{self.base}/session/model", params={"job_id": self.j, "name": name})
+
+
 # --- environment and clock offset ---
 def sh(cmd, ssh=False):
     if ssh: cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", BOARD, cmd]
@@ -209,7 +265,43 @@ def selfcheck():
         r = summarize(rows)
         assert r["runs"] == 5 and r["failures"] == 2 and r["n"] == 3, r
         assert 0.019 < r["median"] < 0.035, r
+    lab_selfcheck()
     print("selfcheck ok")
+
+
+def lab_selfcheck():
+    """Lab against a fake backend: results, rejoin on a short slot, the not-live case."""
+    global requests
+    class R:
+        def __init__(self, body=None, code=200): self.body, self.status_code, self.ok, self.text = body, code, code < 400, ""
+        def json(self): return self.body
+    state = {"live": "fruit", "left": 1000, "joins": 0, "model_state": "ok"}
+    class Fake:
+        @staticmethod
+        def post(url, params=None, json=None, **kw):
+            if url.endswith("/queue/join"): state["joins"] += 1; return R({"job_id": f"j{state['joins']}"})
+            if url.endswith("/session/model"):
+                if json["name"] == "nope": return R(code=400)
+                if json["name"] != "stuck": state["live"] = json["name"]
+            return R({})
+        @staticmethod
+        def get(url, params=None, **kw):
+            if url.endswith("/session/model"): return R({"name": state["live"]})
+            return R({"seconds_left": state["left"], "model_state": state["model_state"]})
+    real, requests = requests, Fake
+    try:
+        lab = Lab("http://fake")
+        assert lab.j == "j1" and lab.switch("flag") == "ok" and lab.live() == "flag"
+        assert lab.switch("nope") == "fail:http400"
+        assert lab.switch("stuck") == "fail:not_live"  # deploy said ok, board still on flag
+        state["model_state"] = "failed"; assert lab.switch("fruit") == "fail:failed"
+        lab.fresh(100); assert lab.j == "j1"  # 1000 s left: keep the session
+        state["left"] = 50; _sleep, time.sleep = time.sleep, lambda s: None
+        try: lab.fresh(100)
+        finally: time.sleep = _sleep
+        assert lab.j == "j2"
+    finally:
+        requests = real
 
 
 if __name__ == "__main__":
