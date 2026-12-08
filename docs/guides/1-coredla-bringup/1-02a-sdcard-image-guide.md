@@ -21,7 +21,7 @@ We first built a baseline image ([1-02b-sdcard-bsp-build](1-02b-sdcard-bsp-build
 | our file | built | state |
 |---|---|---|
 | `rootfs_build/sdcard.img` | 2026-07-20 | Old baseline. Steps 1 to 9 only. Boots, but has wrong DLA addresses in the dtb, no msgdma modules, no UIO fix and no `app/`. |
-| `matt/sdcard_v1.img` | 2026-07-29 | The image our board ran. Full sequence below. Its hash is in [NOT_INCLUDED.md](../NOT_INCLUDED.md). |
+| `matt/sdcard_v1.img` | 2026-07-29 | The image our board ran. Full sequence below. Its hash is in [NOT_INCLUDED.md](../../NOT_INCLUDED.md). |
 
 ## 0. Prerequisites
 
@@ -386,11 +386,11 @@ These come later, after the first boot.
 
 **FPGA configuration.** The image has no `.rbf` in `/lib/firmware` and no bitstream in the FAT partition. The boot script's `bridge enable` opens the bridges, but nothing configures the fabric. On a cold boot, any MMIO to `0x2000_0000+` therefore aborts. If `altera-msgdma` loads automatically in that state, it reads its CSR from the IRQ handler during probe: `msgdma_irq_handler` → synchronous external abort → kernel panic.
 
-`2-remote-lab/04-board-services/board_setup.sh` fixes this ([2-04-board-inference-services](2-04-board-inference-services.md)). It installs `coredla-fpga-up.sh` and `coredla-fpga.service`. They program the fabric through the fpga_manager overlay, wait for `state == operating`, and only then load the modules. It also installs the overlay under the name that `coredla-fpga-up.sh` expects, `my_overlay.dtb`.
+`2-remote-lab/04-board-services/board_setup.sh` fixes this ([2-04-board-inference-services](../2-remote-lab/2-04-board-inference-services.md)). It installs `coredla-fpga-up.sh` and `coredla-fpga.service`. They program the fabric through the fpga_manager overlay, wait for `state == operating`, and only then load the modules. It also installs the overlay under the name that `coredla-fpga-up.sh` expects, `my_overlay.dtb`.
 
-**Wi-Fi driver** for the AIC8800D80 dongle: no `aic8800` module in `/lib/modules`. See [2-04b-board-network-wifi](2-04b-board-network-wifi.md).
+**Wi-Fi driver** for the AIC8800D80 dongle: no `aic8800` module in `/lib/modules`. See [2-04b-board-network-wifi](../2-remote-lab/2-04b-board-network-wifi.md).
 
-**Mender and Tailscale.** See [2-05-mender-ota-tailscale](2-05-mender-ota-tailscale.md).
+**Mender and Tailscale.** See [2-05-mender-ota-tailscale](../2-remote-lab/2-05-mender-ota-tailscale.md).
 
 ## Keep the staging tree in step with the board
 

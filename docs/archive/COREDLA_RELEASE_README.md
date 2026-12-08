@@ -4,7 +4,7 @@ Two paths:
 
 - **This README** — deploy the prebuilt, checksum-verified artifacts onto a DE25-Nano and run
   inference. No Quartus, no kernel build, no OpenVINO on the deploying machine.
-- **[01-fabric-coredla-runbook.md](../guides/01-fabric-coredla-runbook.md)** — rebuild every artifact from a factory-fresh board and a fresh
+- **[01-fabric-coredla-runbook.md](../guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md)** — rebuild every artifact from a factory-fresh board and a fresh
   CoreDLA toolchain. Use it when the architecture, the mSGDMA parameters, the device tree or
   the runtime must change; the prebuilt files here are exactly what that runbook produces.
 

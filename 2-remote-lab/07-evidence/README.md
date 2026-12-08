@@ -2,7 +2,7 @@
 
 The scripts that produced the paper's numbers, and our results in `data/`. Each experiment has a **D** ID. The ID appears in the script name and in the data folder name.
 
-How to run them, and what to set up first, is in [REPLICATION.md](../../docs/REPLICATION.md#reproduce-the-measurements). How each paper number comes from this data is in [2-07-paper-results-reference](../../docs/guides/2-07-paper-results-reference.md), which uses **E** IDs for the paper's results.
+How to run them, and what to set up first, is in [REPLICATION.md](../../docs/REPLICATION.md#reproduce-the-measurements). How each paper number comes from this data is in [2-07-paper-results-reference](../../docs/guides/2-remote-lab/2-07-paper-results-reference.md), which uses **E** IDs for the paper's results.
 
 ## Experiments
 

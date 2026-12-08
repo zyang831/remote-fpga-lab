@@ -2,8 +2,8 @@
 
 > **You do not need this page to replicate the work.**
 >
-> - To install the board services (REPLICATION step 5), follow [`2-remote-lab/04-board-services/README.md`](../../2-remote-lab/04-board-services/README.md).
-> - To run inference on the DLA, follow [1-01-fabric-coredla-runbook](1-01-fabric-coredla-runbook.md) Phases 3 and 4. That is the flow that worked.
+> - To install the board services (REPLICATION step 5), follow [`2-remote-lab/04-board-services/README.md`](../../../2-remote-lab/04-board-services/README.md).
+> - To run inference on the DLA, follow [1-01-fabric-coredla-runbook](../1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phases 3 and 4. That is the flow that worked.
 >
 > This page is the log of the first attempt. It stopped at a `WriteToDDR` assertion (section 8). The qualified run in 1-01 gets past that point. These 1-01 steps change the DDR write path: the address span extender's `WINDOW_BASE` (Phase 1 step 7), the mSGDMA settings `Unaligned Accesses` and no bursts (Phase 1 step 12), the 256 KB DMA chunking (Phase 3 step 6), and the module reload that recovers a stalled DMA engine (Phase 3 step 22).
 >
@@ -294,7 +294,7 @@ where the DLA IP landed — the generic FPGA AI Suite devicetree patch
 (`coredla-agilex5-dts.patch`, applied in Step 2 §3) doesn't know about that
 and assumes a default offset that's only correct when the DLA IP is the
 *only* thing in the window. Full detail and the fix are in
-[1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md) section 3a.
+[1-02a-sdcard-image-guide](../1-coredla-bringup/1-02a-sdcard-image-guide.md) section 3a.
 
 **Verify before trusting `0x20014000` vs `0x20020000` on any other build** —
 these are specific to this board's qsys layout, re-derive from your own

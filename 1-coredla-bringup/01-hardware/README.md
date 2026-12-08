@@ -1,6 +1,6 @@
 # 01-hardware: fabric design scripts
 
-Tcl scripts that add our blocks to the Terasic GHRD in Platform Designer, and two small custom IP cores. The GHRD itself is not here: get it from the Terasic DE25-Nano resource package. [1-01-fabric-coredla-runbook](../../docs/guides/1-01-fabric-coredla-runbook.md) Phase 1 says when to run each script.
+Tcl scripts that add our blocks to the Terasic GHRD in Platform Designer, and two small custom IP cores. The GHRD itself is not here: get it from the Terasic DE25-Nano resource package. [1-01-fabric-coredla-runbook](../../docs/guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 1 says when to run each script.
 
 | file | what it does | needed for |
 |---|---|---|

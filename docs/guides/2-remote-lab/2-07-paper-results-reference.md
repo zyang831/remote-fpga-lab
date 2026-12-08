@@ -1,6 +1,6 @@
 # How each number in the paper was obtained
 
-This is a reference for the paper's quantitative results (E1 to E14). To run the measurement scripts, start from [REPLICATION.md](../REPLICATION.md#reproduce-the-measurements) and the [07-evidence README](../../2-remote-lab/07-evidence/README.md), which use D IDs.
+This is a reference for the paper's quantitative results (E1 to E14). To run the measurement scripts, start from [REPLICATION.md](../../REPLICATION.md#reproduce-the-measurements) and the [07-evidence README](../../../2-remote-lab/07-evidence/README.md), which use D IDs.
 
 Paper: *A Self-Standing Remote FPGA Laboratory Using Over-the-Air Updates, with an Edge AI Case Study* (`DRAFT.md`).
 Written 2026-10-03 from the repository, the lab-backend repository, and the measurement notes. This guide says how each number in the paper was obtained and how an independent party can obtain a comparable one.

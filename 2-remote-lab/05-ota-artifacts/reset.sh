@@ -42,7 +42,7 @@ nmcli -t -f NAME,DEVICE con show --active | grep -qx 'board-share:eno1' \
     && ok "PC shares its WiFi to the board (board-share on eno1)" \
     || bad "board-share not active on eno1, board has no network (fix: sudo nmcli con up board-share)"
 $SSH true 2>/dev/null && ok "board reachable ($BOARD)" \
-    || { bad "cannot ssh $BOARD; nothing changed (see docs/guides/2-04b-board-network-wifi.md)"; exit 1; }
+    || { bad "cannot ssh $BOARD; nothing changed (see docs/guides/2-remote-lab/2-04b-board-network-wifi.md)"; exit 1; }
 
 # ---- 1. stop backend, clear leftovers ---------------------------------------
 step "stop lab-backend"

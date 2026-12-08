@@ -4,7 +4,7 @@
 
 ## Build
 
-`build.sh` cross-compiles it on the lab PC with the Yocto SDK and the runtime from [1-03a-runtime-build](../../docs/guides/1-03a-runtime-build.md). It reads `DLA_RUNTIME` and `AI_SUITE_ROOT` from [`lab.env`](../../lab.env).
+`build.sh` cross-compiles it on the lab PC with the Yocto SDK and the runtime from [1-03a-runtime-build](../../docs/guides/1-coredla-bringup/1-03a-runtime-build.md). It reads `DLA_RUNTIME` and `AI_SUITE_ROOT` from [`lab.env`](../../lab.env).
 
 ```bash
 2-remote-lab/01-dla-server/build.sh

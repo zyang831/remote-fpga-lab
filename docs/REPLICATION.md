@@ -62,20 +62,20 @@ Secrets do not go in `lab.env`. See [Secrets and local settings](#secrets-and-lo
 
 ## Part 1: build order
 
-1. **Fabric design.** Follow [1-01-fabric-coredla-runbook](guides/1-01-fabric-coredla-runbook.md), Phase 1. Take the Terasic GHRD, add the CoreDLA IP (architecture `AGX5_Small_NoSoftmax`, no camera) and the mSGDMA, and compile in Quartus.
+1. **Fabric design.** Follow [1-01-fabric-coredla-runbook](guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md), Phase 1. Take the Terasic GHRD, add the CoreDLA IP (architecture `AGX5_Small_NoSoftmax`, no camera) and the mSGDMA, and compile in Quartus.
    - Output: a `*.core.rbf` and a device-tree overlay `.dtbo`. The overlay sources are `2-remote-lab/04-board-services/overlay_*.dts`.
    - The camera design (`AGX5_Small_k16c16_sb20480`, `1-coredla-bringup/01-hardware/scripts/add_camera_*.tcl`, `1-coredla-bringup/01-hardware/custom_ip/`) belongs to Part 2.
    - The hashes of our builds are in [NOT_INCLUDED.md](NOT_INCLUDED.md).
-2. **SD image.** Follow [1-02a-sdcard-image-guide](guides/1-02a-sdcard-image-guide.md). It uses these sources:
+2. **SD image.** Follow [1-02a-sdcard-image-guide](guides/1-coredla-bringup/1-02a-sdcard-image-guide.md). It uses these sources:
    - kernel patches: `1-coredla-bringup/02-sdcard-image/patches/`
    - mSGDMA user-IO kernel module: `1-coredla-bringup/02-sdcard-image/kernel-module/`
    - U-Boot scripts: `1-coredla-bringup/02-sdcard-image/boot/`
 3. **Runtime and inference server.**
-   1. Build the SDK with [1-03b-yocto-sdk-build](guides/1-03b-yocto-sdk-build.md).
-   2. Cross-build the runtime with [1-03a-runtime-build](guides/1-03a-runtime-build.md).
+   1. Build the SDK with [1-03b-yocto-sdk-build](guides/1-coredla-bringup/1-03b-yocto-sdk-build.md).
+   2. Cross-build the runtime with [1-03a-runtime-build](guides/1-coredla-bringup/1-03a-runtime-build.md).
    3. Run `2-remote-lab/01-dla-server/build.sh` to cross-compile the inference server. It needs the runtime from step 3.2.
 
-   The MMD patch to the vendor runtime is not published. Apply the change that [1-01-fabric-coredla-runbook](guides/1-01-fabric-coredla-runbook.md) Phase 3 describes under "MMD: no device".
+   The MMD patch to the vendor runtime is not published. Apply the change that [1-01-fabric-coredla-runbook](guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 3 describes under "MMD: no device".
 4. **Models.** `2-remote-lab/02-models/fruit-v1` and `2-remote-lab/02-models/flag` hold the OpenVINO IR (ResNet-18 weights) and `categories.txt`. Fruit has 15 classes and flag has 31.
    1. Compile each model for the DLA with `2-remote-lab/03-training/compile.sh <name>`. Use the architecture of your step 1 design (`AGX5_Small_NoSoftmax`). The paper's camera board used `AGX5_Small_k16c16_sb20480` (Part 2).
    2. Package it with `2-remote-lab/05-ota-artifacts/build-model.sh <name>`. The package goes to `build/`.
@@ -85,13 +85,13 @@ Secrets do not go in `lab.env`. See [Secrets and local settings](#secrets-and-lo
    - services `coredla-fpga`, `dla-server`, `dla-watchdog`
    - Mender update modules `coredla-model`, `coredla-runtime`, `fpga-reconfig`
    - `mender.conf`: set your server URL.
-6. **Mender and Tailscale.** Follow [2-05-mender-ota-tailscale](guides/2-05-mender-ota-tailscale.md) Parts 1 to 3: the server, the client configuration and the Tailscale auth keys. Then deploy the first packages with `2-remote-lab/05-ota-artifacts/deploy.sh` and `build-model.sh`.
+6. **Mender and Tailscale.** Follow [2-05-mender-ota-tailscale](guides/2-remote-lab/2-05-mender-ota-tailscale.md) Parts 1 to 3: the server, the client configuration and the Tailscale auth keys. Then deploy the first packages with `2-remote-lab/05-ota-artifacts/deploy.sh` and `build-model.sh`.
 
 ### Board network
 
 The board needs internet access for package installs and Tailscale. Use one of these:
 
-- **USB Wi-Fi dongle (AIC8800D80).** Follow the "Quick path" in [2-04b-board-network-wifi](guides/2-04b-board-network-wifi.md). We verified this path end to end.
+- **USB Wi-Fi dongle (AIC8800D80).** Follow the "Quick path" in [2-04b-board-network-wifi](guides/2-remote-lab/2-04b-board-network-wifi.md). We verified this path end to end.
 - **Ethernet** to a router with DHCP. We did not verify this in the end-to-end run.
 
 ## Part 1 checks
@@ -99,7 +99,7 @@ The board needs internet access for package installs and Tailscale. Use one of t
 Part 1 is replicated when all six checks pass. You can compare your build hashes with [NOT_INCLUDED.md](NOT_INCLUDED.md), but a different hash is not a failure.
 
 1. **Boot.** The serial console reaches a login prompt. The DLA overlay is applied and the DLA `/dev/uio*` devices exist.
-2. **Runtime.** `dla_benchmark` completes on the board as in [1-01-fabric-coredla-runbook](guides/1-01-fabric-coredla-runbook.md) Phase 4. It reports an IP clock of about 100 MHz.
+2. **Runtime.** `dla_benchmark` completes on the board as in [1-01-fabric-coredla-runbook](guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 4. It reports an IP clock of about 100 MHz.
 3. **Inference.** Make the flag model live. Run `2-remote-lab/07-evidence/analyze_flags.py board`, then `compare` against `2-remote-lab/07-evidence/data/D5-flag/board.csv`.
    - Pass: top-1 agreement of at least 108/110, and top-1 accuracy of 0.718 ± 0.02.
 4. **Remote model change.** Deploy the flag model (`coredla-model`) through Mender to a board that runs fruit. The deployment succeeds and the board's live model becomes flag.
@@ -173,7 +173,7 @@ Notes:
 
 - `run_D8.py stall` needs `sudo tc` on the lab PC interface that faces the board. It removes the throttle when it exits.
 - Your numbers will differ with the network, the board and the Mender poll interval (5 s here). Compare medians and ranges, not single runs.
-- The earlier single-trial figures are in [2-07-paper-results-reference](guides/2-07-paper-results-reference.md).
+- The earlier single-trial figures are in [2-07-paper-results-reference](guides/2-remote-lab/2-07-paper-results-reference.md).
 
 ## Secrets and local settings
 
@@ -181,8 +181,8 @@ None of these are in the repository.
 
 - `2-remote-lab/06-backend/lab-backend.env`: the Mender URL, account, password and device ID. The template is `lab-backend.env.example`. The OTA scripts in `2-remote-lab/05-ota-artifacts/` read the same file.
 - Board account password: the guides use the placeholder `<BOARD_PASSWORD>`. Our board image shipped with a weak default. Set your own and use SSH keys.
-- Tailscale auth key and Mender admin credentials: create them in your own consoles, as [2-05-mender-ota-tailscale](guides/2-05-mender-ota-tailscale.md) shows. Never commit them.
-- Wi-Fi and eduroam credentials in [2-04b-board-network-wifi](guides/2-04b-board-network-wifi.md) are placeholders.
+- Tailscale auth key and Mender admin credentials: create them in your own consoles, as [2-05-mender-ota-tailscale](guides/2-remote-lab/2-05-mender-ota-tailscale.md) shows. Never commit them.
+- Wi-Fi and eduroam credentials in [2-04b-board-network-wifi](guides/2-remote-lab/2-04b-board-network-wifi.md) are placeholders.
 - Our tailnet host names and IPs were replaced by `mender.example.ts.net` and `<TAILNET-IP>`.
 
 ## Known gaps

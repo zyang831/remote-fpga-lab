@@ -41,7 +41,7 @@ RELEASE_RETRIES = 10
 RELEASE_RETRY_SECONDS = 30
 
 # Phase 1 (edge AI demo): inference goes over ssh to the board's dla-server
-# spool, never through Mender. Key auth as terasic, see docs/guides/2-04-board-inference-services.md.
+# spool, never through Mender. Key auth as terasic, see docs/guides/2-remote-lab/2-04-board-inference-services.md.
 BOARD_SSH = os.environ["BOARD_SSH"]  # default in lab.env
 BOARD_SPOOL = os.environ.get("BOARD_SPOOL", "/var/lib/dla/spool")
 BOARD_MODEL_DIR = os.environ.get("BOARD_MODEL_DIR", "/var/lib/dla/model")
