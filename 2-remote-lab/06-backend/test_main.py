@@ -12,6 +12,7 @@ import time
 os.environ.setdefault("MENDER_URL", "http://fake")
 os.environ.setdefault("MENDER_USER", "fake")
 os.environ.setdefault("MENDER_PASS", "fake")
+os.environ.setdefault("MODEL_CATALOG", "fruit=coredla-model-fruit-7580298c,flag=coredla-model-flag-73107bc0")
 
 from fastapi.testclient import TestClient
 
@@ -156,7 +157,8 @@ def test_config_endpoint():
 
 
 def test_model_catalog_and_switch_gate():
-    assert client.get("/session/models").json() == {"models": list(config.MODEL_CATALOG), "builtin": sorted(config.BUILTIN_MODELS)}
+    # pinned built-ins only: imagenet is neither pinned nor built here, so it is not offered
+    assert client.get("/session/models").json() == {"models": ["fruit", "flag"], "builtin": ["flag", "fruit"]}
     job_id = join()  # queued, not active
     r = client.post("/session/model", params={"job_id": job_id}, json={"name": "flag"})
     assert r.status_code == 409, r.text
@@ -213,6 +215,7 @@ def test_model_upload_validation():
         assert r.status_code == 200 and r.json() == {"building": True, "classes": 15}, r.text
         d = config.MODELS_DIR / "t-flag"
         assert (d / "model.bin").stat().st_size == bin_size and (d / "name").read_text() == "t-flag\n"
+        assert (d / "uploaded").exists()  # marks it as a user model for the catalog
         assert job.upload_state == "building" and job.pending_upload == "t-flag"
         assert upload("t-flag2", job_id=job.id).status_code == 409  # one build at a time
         # Same name from a second tab while it builds: refused before it touches the files the build reads.

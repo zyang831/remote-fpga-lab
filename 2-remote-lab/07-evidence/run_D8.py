@@ -3,7 +3,7 @@ cut: truncated-graph model artifact deployed N times; release: program student b
 import sys, os, time, json, asyncio, subprocess, shutil, requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
 h.load_backend_env()
-import mender_client as mc, config  # harness put 06-backend on sys.path
+import mender_client as mc, config, catalog  # harness put 06-backend on sys.path
 R = h.REPO; MUX = ["-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/d8-%C", "-o", "ControlPersist=300"]
 def state():
     r = subprocess.run(["ssh", *MUX, h.BOARD, "echo $(systemctl is-active dla-server) $(test -f /var/lib/dla/spool/ready && echo ready || echo noready) $(cat /var/lib/dla/model/name 2>/dev/null)"], capture_output=True, text=True, timeout=30)
@@ -56,7 +56,7 @@ elif mode == "release":
 elif mode == "stall":
     T = n; IF = "eno1"
     with h.Series("D8-stall", f"live-before={live}") as s:
-        target = "flag" if live != "flag" else "fruit"; name = config.MODEL_CATALOG[target]
+        target = "flag" if live != "flag" else "fruit"; name = catalog.artifact(target)
         sh = lambda c: subprocess.run(c, shell=True, capture_output=True, text=True)
         s.cleanup(lambda: sh(f"sudo tc qdisc del dev {IF} root"))
         print(sh(f"sudo tc qdisc add dev {IF} root tbf rate 64kbit burst 1600 latency 400ms"))

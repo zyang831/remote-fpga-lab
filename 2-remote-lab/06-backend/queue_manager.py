@@ -11,7 +11,6 @@ within their slot. A failed deploy is reported and the session continues.
 
 import asyncio
 import logging
-import shutil
 import time
 import uuid
 from collections import deque
@@ -19,6 +18,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+import catalog
 import config
 import mender_client
 
@@ -60,7 +60,7 @@ _queue: deque[str] = deque()
 _active: Job | None = None
 # Catalog entry the board is (believed to be) on. ponytail: a backend restart
 # forgets a switch; the next post-.rbf release then puts the default back.
-_live_model: str = config.MODEL_NAME
+_live_model: str = catalog.default()
 
 
 def join() -> Job:
@@ -135,7 +135,7 @@ def program(job_id: str, rbf_path: Path) -> bool:
 
 def switch_model(job_id: str, name: str) -> bool:
     """Hand a catalog model to the loop. False unless idle active and name is in the catalog."""
-    if name not in config.MODEL_CATALOG or not _idle_active(job_id):
+    if catalog.artifact(name) is None or not _idle_active(job_id):
         return False
     _active.pending_model = name
     _active.model_state = "switching"
@@ -159,15 +159,13 @@ def build_model(job_id: str, name: str) -> bool:
 async def delete_model(name: str) -> str | None:
     """Drop a user-uploaded model: catalog entry, IR + graph on disk, bundle, and
     (best effort) the Mender artifact. Returns a reason when it must stay."""
-    if name in config.BUILTIN_MODELS or name not in config.MODEL_CATALOG:
+    if catalog.is_builtin(name) or catalog.artifact(name) is None:
         return "not a user-uploaded model"
     if name == _live_model:
         return "that model is on the board; switch to another one first"
     if _active and name in (_active.pending_model, _active.pending_upload):
         return "that model is being deployed"
-    artifact = config.MODEL_CATALOG.pop(name)
-    shutil.rmtree(config.MODELS_DIR / name, ignore_errors=True)
-    (config.BUILD_DIR / f"{artifact}.mender").unlink(missing_ok=True)
+    artifact = catalog.remove(name)
     try:
         await mender_client.delete_artifact(artifact)
     except Exception as e:  # Mender keeps artifacts referenced by past deployments
@@ -228,7 +226,9 @@ async def _switch(job: Job) -> None:
     """Deploy a catalog model. Its bundle carries the DLA .rbf, so a user .rbf is gone after it."""
     global _live_model
     name, job.pending_model = job.pending_model, None
-    err = await mender_client.deploy_existing(config.MODEL_CATALOG[name], _phase_setter(job))
+    artifact = catalog.artifact(name)
+    err = (await mender_client.deploy_existing(artifact, _phase_setter(job)) if artifact
+           else f"{name} is no longer in the catalog")
     job.model_state = "failed" if err else "ok"
     job.model_error = err
     _done(job)
@@ -270,7 +270,12 @@ async def _build(job: Job) -> None:
         log.error("build of %s for job %s failed:\n%s", name, job.id, text)
         _done(job)
         return
-    artifact = text.rsplit("\n", 1)[-1]
+    artifact = catalog.artifact(name)  # the .mender build-model.sh just wrote
+    if artifact is None:
+        job.upload_state, job.upload_error = "failed", f"build finished but left no {catalog.PREFIX}{name}-*.mender"
+        log.error("build of %s for job %s left no artifact:\n%s", name, job.id, text)
+        _done(job)
+        return
     job.phase = "uploading the compiled model to the update server"
     try:
         if not await mender_client.artifact_exists(artifact):
@@ -280,7 +285,6 @@ async def _build(job: Job) -> None:
         log.exception("artifact upload of %s failed for job %s", artifact, job.id)
         _done(job)
         return
-    config.MODEL_CATALOG[name] = artifact
     job.upload_state = "ok"
     log.info("job %s built %s -> %s", job.id, name, artifact)
     # Straight into the switch: busy_since keeps counting from the upload, phase moves on.

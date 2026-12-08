@@ -16,6 +16,7 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import board_infer
+import catalog
 import config
 import mender_client
 import model_upload
@@ -191,7 +192,8 @@ async def session_model():
 @app.get("/session/models")
 async def session_models():
     """Catalog the active session can switch between."""
-    return {"models": list(config.MODEL_CATALOG), "builtin": sorted(config.BUILTIN_MODELS)}
+    models = list(catalog.models())
+    return {"models": models, "builtin": sorted(n for n in models if catalog.is_builtin(n))}
 
 
 @app.delete("/session/model")
@@ -210,8 +212,8 @@ async def session_delete_model(job_id: str, name: str):
 async def session_switch_model(job_id: str, name: str = Body(embed=True)):
     """Deploy a catalog model to the board (minutes: ~120 MB over Tailscale + graph import)."""
     _job_or_404(job_id)
-    if name not in config.MODEL_CATALOG:
-        raise HTTPException(400, f"unknown model; choose one of {', '.join(config.MODEL_CATALOG)}")
+    if catalog.artifact(name) is None:
+        raise HTTPException(400, f"unknown model; choose one of {', '.join(catalog.models())}")
     if not qm.switch_model(job_id, name):
         raise HTTPException(409, "not the active session, or a deploy is already running")
     log.info("job %s switching model to %s", job_id, name)
@@ -233,7 +235,7 @@ async def session_model_upload(
         raise HTTPException(409, "not the active session")
     if not model_upload.NAME_RE.match(name):
         raise HTTPException(400, "name must be 1-32 chars of a-z, 0-9, - (starting with a letter or digit)")
-    if name in config.BUILTIN_MODELS or name == config.REFERENCE_IR_XML.parent.name:
+    if catalog.is_builtin(name) or name == config.REFERENCE_IR_XML.parent.name:
         raise HTTPException(400, f"{name} is a built-in model; pick another name")
     for f, cap, what in (
         (model_xml, config.MAX_IR_XML_BYTES, "model.xml"),
@@ -268,6 +270,7 @@ async def session_model_upload(
     (d / "categories.txt").write_text("".join(f"{c}\n" for c in cats))  # normalized line endings
     (d / "name").write_text(name + "\n")
     (d / "model.bin").write_bytes(weights)
+    catalog.mark_uploaded(d)
     qm.build_model(job_id, name)
     log.info("job %s uploaded IR %s (%d classes)", job_id, name, len(cats))
     return {"building": True, "classes": len(cats)}

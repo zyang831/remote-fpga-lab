@@ -44,20 +44,13 @@ RELEASE_RETRY_SECONDS = 30
 BOARD_SSH = os.environ["BOARD_SSH"]  # default in lab.env
 BOARD_SPOOL = os.environ.get("BOARD_SPOOL", "/var/lib/dla/spool")
 BOARD_MODEL_DIR = os.environ.get("BOARD_MODEL_DIR", "/var/lib/dla/model")
-# Phase 2: model catalog. name -> coredla-model artifact already on the Mender
-# server (built + uploaded by 2-remote-lab/05-ota-artifacts/build-model.sh +
-# mender-deploy.sh). MODEL_CATALOG="fruit=coredla-model-fruit-7580298c,flag=..."
-# The first entry is the default: put back after a session that programmed its
-# own .rbf over the DLA design, unless that session switched to another one.
-MODEL_CATALOG = dict(
-    kv.split("=", 1)
-    for kv in os.environ.get(
-        "MODEL_CATALOG",
-        "fruit=coredla-model-fruit-7580298c,flag=coredla-model-flag-73107bc0,imagenet=coredla-model-imagenet-9e0571d4",
-    ).split(",")
-)
-MODEL_NAME = next(iter(MODEL_CATALOG))
-BUILTIN_MODELS = frozenset(MODEL_CATALOG)  # user uploads may not shadow these
+# Phase 2: model catalog, read from BUILD_DIR by catalog.py. Built-in model names
+# in order; the first available is the default, put back after a session that
+# programmed its own .rbf over the DLA design. User uploads may not shadow these.
+BUILTIN_MODELS = tuple(os.environ.get("BUILTIN_MODELS", "fruit,flag,imagenet").split(","))
+# Optional pins for a built-in whose .mender is only on the Mender server, not in
+# BUILD_DIR: MODEL_CATALOG="fruit=coredla-model-fruit-7580298c,flag=..."
+MODEL_PINS = dict(kv.split("=", 1) for kv in os.environ.get("MODEL_CATALOG", "").split(",") if kv)
 
 # Phase 3: user IR upload. Files land in MODELS_DIR/<name>/ and
 # OTA_DIR/build-user-model.sh (CPU smoke + dla_compiler + bundle) runs there.

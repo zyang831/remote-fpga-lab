@@ -1,7 +1,8 @@
 #!/bin/bash
 # Phase 3: turn an uploaded IR in ../02-models/<name>/ (model.xml, model.bin,
 # categories.txt, name) into a coredla-model artifact. Called by lab-backend
-# after its xml/categories validation; last stdout line is the artifact name.
+# after its xml/categories validation; the backend's catalog finds the result,
+# ../../build/coredla-model-<name>-<ver>.mender, so stdout is only progress.
 #   ./build-user-model.sh <name>
 # 1. CPU-plugin smoke: the .bin loads against the .xml and answers [1,N] on
 #    one image (there is no x86 emulator build, see docs/archive/MODEL_TRAINING_PLAN.md).
@@ -34,4 +35,4 @@ echo "=== compiling for the FPGA (dla_compiler, about a minute)"
 2-remote-lab/03-training/compile.sh "$NAME"
 
 echo "=== bundling with the FPGA design"
-2-remote-lab/05-ota-artifacts/build-model.sh "$NAME" | tail -1 | sed 's#.*/##; s#\.mender$##'
+2-remote-lab/05-ota-artifacts/build-model.sh "$NAME"

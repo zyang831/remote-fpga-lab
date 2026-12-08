@@ -19,7 +19,9 @@ cd "$(dirname "$0")/../.."
 . ./lab.env
 U=${MENDER_URL:-https://mender.example.ts.net}
 DEV=${DEVICE_ID:-56bc13f6-c33d-4637-8f25-c4eb03605b40}
-NAME=${1:-coredla-model-fruit-7580298c}   # same as the backend catalog default (camera arch)
+# default: newest fruit build, the backend catalog's default (camera arch)
+NAME=${1:-$(ls -t build/coredla-model-fruit-*.mender 2>/dev/null | head -1 | xargs -r basename -s .mender)}
+[ -n "$NAME" ] || { echo "no build/coredla-model-fruit-*.mender; pass the artifact name: ./reset.sh <artifact>" >&2; exit 1; }
 BOARD=$BOARD_SSH
 STREAM=$BOARD_STREAM_URL
 LAB=$REPO_ROOT/2-remote-lab/06-backend

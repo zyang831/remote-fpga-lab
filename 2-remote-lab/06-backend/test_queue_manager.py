@@ -10,10 +10,28 @@ from pathlib import Path
 os.environ.setdefault("MENDER_URL", "http://fake")
 os.environ.setdefault("MENDER_USER", "fake")
 os.environ.setdefault("MENDER_PASS", "fake")
+# Built-ins pinned (their .mender is only on the Mender server); user models are read from tmp dirs.
+os.environ.setdefault("MODEL_CATALOG", "fruit=coredla-model-fruit-7580298c,flag=coredla-model-flag-73107bc0")
 
+import tempfile
+
+import catalog
 import config
 import mender_client
 import queue_manager as qm
+
+_tmp = Path(tempfile.mkdtemp())
+config.BUILD_DIR, config.MODELS_DIR = _tmp / "build", _tmp / "models"
+config.BUILD_DIR.mkdir()
+config.MODELS_DIR.mkdir()
+
+
+def user_model(name):
+    """What the upload route leaves behind: MODELS_DIR/<name>/ with the uploaded marker."""
+    d = config.MODELS_DIR / name
+    d.mkdir(exist_ok=True)
+    catalog.mark_uploaded(d)
+    return d
 
 deployed: list[str] = []
 deploy_results: list[str | None] = []  # popped per call; empty means success
@@ -113,7 +131,7 @@ async def test_happy_path():
 
 async def test_model_switch():
     reset()
-    qm._live_model = config.MODEL_NAME
+    qm._live_model = catalog.default()
     job = qm.join()
 
     async def body():
@@ -129,7 +147,7 @@ async def test_model_switch():
         assert await wait_for(lambda: job.model_state == "ok"), job.model_state
         assert phases[-1] == "board installing the update"
         assert job.phase is None and job.busy_since is None  # and is cleared when the deploy ends
-        assert deployed[-1] == config.MODEL_CATALOG["flag"]
+        assert deployed[-1] == "coredla-model-flag-73107bc0"
         assert job.program_state == "none"  # the model bundle carries the DLA design
         assert qm._live_model == "flag"
 
@@ -151,17 +169,19 @@ async def test_model_switch():
 
 
 async def test_model_upload_build():
-    """_build runs the host script; its last stdout line is the artifact, then a switch follows."""
-    import tempfile
-
+    """_build runs the host script; the .mender it leaves in BUILD_DIR is the artifact, then a switch follows."""
     reset()
     uploaded.clear()
     tmp = Path(tempfile.mkdtemp())
     script = tmp / "build-user-model.sh"
-    script.write_text("#!/bin/sh\ncase $1 in bad) echo 'dlac: boom' >&2; exit 1;; esac\n"
-                      "echo '=== compiling for the FPGA'\nsleep 0.05\necho compiling\necho coredla-model-$1-deadbeef\n")
+    # Like build-model.sh: the artifact is a file in BUILD_DIR, stdout is only progress.
+    script.write_text("#!/bin/sh\ncase $1 in bad) echo 'dlac: boom' >&2; exit 1;; nomender) exit 0;; esac\n"
+                      "echo '=== compiling for the FPGA'\nsleep 0.05\necho compiling\n"
+                      f"touch '{config.BUILD_DIR.as_posix()}'/coredla-model-$1-deadbeef.mender\necho 'some trailing noise'\n")
     script.chmod(0o755)
     config.OTA_DIR = tmp
+    for n in ("mine", "bad", "nomender"):
+        user_model(n)
     job = qm.join()
 
     async def body():
@@ -173,17 +193,23 @@ async def test_model_upload_build():
         assert await wait_for(lambda: job.model_state == "ok"), (job.upload_state, job.upload_error)
         assert job.upload_state == "ok" and job.upload_error is None
         assert job.phase is None and job.busy_since is None
-        assert config.MODEL_CATALOG["mine"] == "coredla-model-mine-deadbeef"
+        assert catalog.artifact("mine") == "coredla-model-mine-deadbeef"
         assert uploaded == ["coredla-model-mine-deadbeef.mender"]
         assert deployed[-1] == "coredla-model-mine-deadbeef" and qm._live_model == "mine"
 
         assert qm.build_model(job.id, "bad")
         assert await wait_for(lambda: job.upload_state == "failed"), job.upload_state
-        assert "boom" in job.upload_error and "bad" not in config.MODEL_CATALOG
+        assert "boom" in job.upload_error and catalog.artifact("bad") is None
         assert job.model_state == "ok"  # the failed build did not touch the live model
 
+        # exit 0 without a .mender (the old `| tail` hid build-model.sh failures this way):
+        # reported as a failed build, not as an upload of whatever text came last
+        assert qm.build_model(job.id, "nomender")
+        assert await wait_for(lambda: job.upload_error and "left no" in job.upload_error), job.upload_error
+        assert uploaded == ["coredla-model-mine-deadbeef.mender"]
+
     await run_with_loop(body)
-    del config.MODEL_CATALOG["mine"]
+    catalog.remove("mine")
 
 
 async def test_release_retries_restore():
@@ -298,17 +324,15 @@ async def test_skip_preempts_active():
 
 async def test_delete_model():
     reset()
-    config.MODEL_CATALOG["tmp-x"] = "coredla-model-tmp-x-deadbeef"
-    d = config.MODELS_DIR / "tmp-x"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "name").write_text("tmp-x\n")
+    d = user_model("tmp-x")
+    (config.BUILD_DIR / "coredla-model-tmp-x-deadbeef.mender").write_bytes(b"x")
     assert await qm.delete_model("fruit") == "not a user-uploaded model"
     assert await qm.delete_model("nope") == "not a user-uploaded model"
     qm._live_model = "tmp-x"
     assert "on the board" in await qm.delete_model("tmp-x")
-    qm._live_model = config.MODEL_NAME
+    qm._live_model = catalog.default()
     assert await qm.delete_model("tmp-x") is None
-    assert "tmp-x" not in config.MODEL_CATALOG and not d.exists()
+    assert catalog.artifact("tmp-x") is None and not d.exists()
 
 
 async def main():
