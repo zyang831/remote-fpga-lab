@@ -3,10 +3,13 @@
 # compiler for the board's arch, then sanity-check the placement report.
 #   ./compile.sh fruit
 set -eu
-cd "$(dirname "$0")/../02-models/$1"
-DLA_ARCH=${DLA_ARCH:-../imagenet/AGX5_Small_k16c16_sb20480.arch}
-[ -f "$(basename "$DLA_ARCH")" ] || { rm -f ./*.arch; cp "$DLA_ARCH" .; }   # exactly one .arch per model dir
-set +u; source /opt/intel/openvino_2024/setupvars.sh >/dev/null; source /opt/altera/fpga_ai_suite_2025.3.1/dla/bin/init_env.sh >/dev/null; set -u
+cd "$(dirname "$0")/../.."
+. ./lab.env
+cd "2-remote-lab/02-models/$1"
+[ -f "$(basename "$DLA_ARCH")" ] || {   # exactly one .arch per model dir
+    [ -f "$DLA_ARCH" ] || { echo "missing $DLA_ARCH (not in the repo, see docs/NOT_INCLUDED.md; set DLA_ARCH in lab.env)" >&2; exit 1; }
+    rm -f ./*.arch; cp "$DLA_ARCH" .; }
+set +u; source "$OPENVINO_ROOT/setupvars.sh" >/dev/null; source "$AI_SUITE_ROOT/dla/bin/init_env.sh" >/dev/null; set -u
 rm -rf dlac-report && mkdir dlac-report && cd dlac-report
 dla_compiler --march "../$(basename "$DLA_ARCH")" --network-file ../model.xml \
     --foutput-format dla_compiled_result --o ../graph.bin --fdisplay-device 2>&1 | tail -15

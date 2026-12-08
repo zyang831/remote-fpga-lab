@@ -11,7 +11,7 @@ Row format of board.csv / cpu.csv: filename,true,top1,top5   top5 = "label:prob|
 (prob is the softmax output baked into the graph; margin = top1 - top2 prob).
 Ground truth = filename prefix before the last "_" (e.g. "united kingdom_01.jpg" -> "united kingdom").
 
-Preprocessing (what dla-server fill_input does, ~/edge-ai-demo/2-remote-lab/01-dla-server/main.cpp:265):
+Preprocessing (what dla-server fill_input does, 2-remote-lab/01-dla-server/main.cpp:265):
 centre square crop of the shorter side, RGB, cv::resize(W,H) with the DEFAULT interpolation
 (INTER_LINEAR, no antialiasing), float32 0..255, NCHW; normalisation + softmax are inside the IR.
 The shipped cpu_reference.json (2-remote-lab/03-training/export.py) instead used PIL BILINEAR, which antialiases
@@ -24,7 +24,7 @@ import csv, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "data", "D5-flag")
-DEMO = os.path.expanduser("~/edge-ai-demo")
+DEMO = os.path.normpath(os.path.join(HERE, "..", ".."))  # repo root
 SPOOL = "/var/lib/dla/spool"
 
 
@@ -69,7 +69,7 @@ def cmd_cpu(name, resize):
 
 
 def cmd_board(name, board="terasic@coredla"):
-    """BOARD ONLY. Same inbox protocol as ~/edge-ai-demo/2-remote-lab/03-training/board_check.py (untested here).
+    """BOARD ONLY. Same inbox protocol as 2-remote-lab/03-training/board_check.py (untested here).
     Needs: model `name` live on the board (`ssh board head -1 /var/lib/dla/model/name`), nobody mid-session,
     and no timing experiment running (110 inferences + 110 ssh round trips)."""
     import io, json, subprocess

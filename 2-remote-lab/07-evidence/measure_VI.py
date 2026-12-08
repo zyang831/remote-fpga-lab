@@ -1,6 +1,6 @@
 """VI re-measure: python3 measure.py bit N | up N. Times are client wall clock, POST to final state."""
-import sys, time, json, statistics as st, requests
-B = "http://localhost:8000"; R = "/home/<user>/edge-ai-demo"
+import sys, time, json, statistics as st, requests, harness as h
+B = h.BACKEND
 def join():
     j = requests.post(f"{B}/queue/join").json()["job_id"]
     if not requests.post(f"{B}/session/ack", params={"job_id": j}).ok:
@@ -25,7 +25,7 @@ def summary(name, xs):
     print(f"{name}: n={len(xs)} min={min(xs):.1f} mean={st.mean(xs):.1f} median={st.median(xs):.1f} max={max(xs):.1f}", flush=True)
 mode, n = sys.argv[1], int(sys.argv[2]); out = []; j = join()
 if mode == "bit":
-    files = [f"{R}/demo/webui/1-bitstream/{f}.core.rbf" for f in ("led-bouncing", "led-johnson", "ghrd")]
+    files = [f"{h.BITSTREAMS}/{f}.core.rbf" for f in ("led-bouncing", "led-johnson", "ghrd")]
     for i in range(n):
         if (status(j)["seconds_left"] or 0) < 120: finish(j); time.sleep(40); j = join()
         f = files[i % 3]; t = time.time()
@@ -36,7 +36,7 @@ if mode == "bit":
         time.sleep(1)
     summary("student bitstream program (s)", out)
 else:
-    d = f"{R}/2-remote-lab/02-models/fruit-v1"
+    d = f"{h.MODELS}/fruit-v1"
     for i in range(n):
         if (status(j)["seconds_left"] or 0) < 240: finish(j); time.sleep(40); j = join()
         name = f"meas-{int(time.time())%100000}"; t = time.time()

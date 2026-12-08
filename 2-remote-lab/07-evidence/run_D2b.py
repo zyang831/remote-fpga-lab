@@ -1,7 +1,7 @@
 """D2b (random 0-5 s inter-run gap, seed 1): python3 run_D2.py model N | bit N   (N excludes the 1 warm-up). Rows -> data/D2-*/runs.csv."""
 import os, sys, time, random, requests, harness as h
-R = "/home/fyp-student/edge-ai-demo"; L = "/home/fyp-student/fyp/legacy/ota_test_artifacts_2026-07"
-BITS = [f"{R}/demo/webui/1-bitstream/{n}.core.rbf" for n in ("led-bouncing", "led-johnson", "ghrd", "edge-ai-dla")] + \
+R = h.BITSTREAMS; L = h.BITSTREAMS  # withheld .rbf files, docs/NOT_INCLUDED.md
+BITS = [f"{R}/{n}.core.rbf" for n in ("led-bouncing", "led-johnson", "ghrd", "edge-ai-dla")] + \
        [f"{L}/CoreDLA_NoSoftmax/output_design.core.rbf", f"{L}/CoreDLA_Softmax/output_design.core.rbf"]
 mode, n = sys.argv[1], int(sys.argv[2]); env = open(f"{h.DATA}/env.md").readline().strip()
 random.seed(1); j = h.join()

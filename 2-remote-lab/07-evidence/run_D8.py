@@ -2,10 +2,9 @@
 cut: truncated-graph model artifact deployed N times; release: program student bitstream then release, N times; stall: throttle link during a model download."""
 import sys, os, time, json, asyncio, subprocess, shutil, requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
-for l in open(os.path.expanduser("~/mender/lab-backend/lab-backend.env")):
-    if "=" in l and not l.startswith("#"): k, v = l.strip().split("=", 1); os.environ.setdefault(k, v)
-sys.path.insert(0, os.path.expanduser("~/mender/lab-backend")); import mender_client as mc, config
-R = os.path.expanduser("~/edge-ai-demo"); MUX = ["-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/d8-%C", "-o", "ControlPersist=300"]
+h.load_backend_env()
+import mender_client as mc, config  # harness put 06-backend on sys.path
+R = h.REPO; MUX = ["-o", "BatchMode=yes", "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/d8-%C", "-o", "ControlPersist=300"]
 def state():
     r = subprocess.run(["ssh", *MUX, h.BOARD, "echo $(systemctl is-active dla-server) $(test -f /var/lib/dla/spool/ready && echo ready || echo noready) $(cat /var/lib/dla/model/name 2>/dev/null)"], capture_output=True, text=True, timeout=30)
     return r.stdout.strip()
@@ -46,7 +45,7 @@ if mode == "cut":
             open(f"{s.dir}/raw/{i}_phases.txt", "w").write(json.dumps({"stats": stats, "seen": seen, "back_s": back, "state": st_}))
 elif mode == "release":
     with h.Series("D8-release", f"live-before={live}") as s:
-        f = f"{R}/demo/webui/1-bitstream/ghrd.core.rbf"
+        f = f"{h.BITSTREAMS}/ghrd.core.rbf"
         for i in range(n):
             j = h.join(); r = requests.post(f"{h.BACKEND}/session/program", params={"job_id": j}, files={"bitstream": open(f, "rb")}); res = h.wait(j, "program_state")
             time.sleep(2); down = state()

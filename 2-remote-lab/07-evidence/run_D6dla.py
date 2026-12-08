@@ -1,8 +1,8 @@
 """D6 CoreDLA latency on the board (same method as the CPU baseline): stops dla-server (sudo), always restarts it. python3 run_D6dla.py [runs]"""
 import os, sys, shlex, subprocess, time, statistics as st, harness as h
 runs = int(sys.argv[1]) if len(sys.argv) > 1 else 150; warm = 20
-M = os.path.expanduser("~/edge-ai-demo/models")
-BIN = "/home/fyp-student/fyp/final/paper/notes/dla_bench/build/dla_bench"
+M = h.MODELS
+BIN = f"{h.HERE}/dla_bench/build/dla_bench"
 MODELS = {"resnet18": f"{M}/fruit-v1", "resnet50": f"{M}/my-flags"}  # graph.bin + .arch per model
 SUDO = f"echo {shlex.quote(os.environ['BOARD_SUDO'])} | sudo -S -p '' "  # board sudo password from the environment
 def ssh(cmd, t=900): return subprocess.run(["ssh", h.BOARD, cmd], capture_output=True, text=True, timeout=t)

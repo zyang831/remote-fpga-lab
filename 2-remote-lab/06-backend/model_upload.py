@@ -81,9 +81,9 @@ def check_ir(xml_bytes: bytes, reference_xml: bytes, n_ref: int, n_user: int) ->
 
 if __name__ == "__main__":
     # Self-check against the real exports: python model_upload.py
-    from pathlib import Path
+    import labenv
 
-    root = Path.home() / "edge-ai-demo" / "2-remote-lab" / "02-models"
+    root = labenv.REPO_ROOT / "2-remote-lab" / "02-models"
     fruit = (root / "fruit-v1" / "model.xml").read_bytes()  # the reference: notebook kit, ResNet-18, 15 classes
     assert read_categories((root / "fruit-v1" / "categories.txt").read_bytes()) == read_categories(
         b"\n".join(l.encode() for l in (root / "fruit-v1" / "categories.txt").read_text().split("\n"))

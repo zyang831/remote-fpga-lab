@@ -5,10 +5,14 @@
 #   ./build-model.sh imagenet
 set -eu
 cd "$(dirname "$0")/../.."
+. ./lab.env
 M=2-remote-lab/02-models/$1
-RBF=${RBF:-board/dla_small_sb20480.core.rbf}
-DTB=${DTB:-board/overlay_dla.dtbo}
+RBF=${RBF:-$DLA_RBF}
+DTB=${DTB:-2-remote-lab/04-board-services/overlay_dla.dtbo}
 for f in graph.bin categories.txt name; do [ -f "$M/$f" ] || { echo "missing $M/$f" >&2; exit 1; }; done
+[ -f "$RBF" ] || { echo "missing DLA bitstream $RBF (not in the repo, see docs/NOT_INCLUDED.md; set DLA_RBF in lab.env)" >&2; exit 1; }
+[ -f "$DTB" ] || { echo "missing $DTB: dtc -@ -I dts -O dtb -o $DTB ${DTB%.dtbo}.dts" >&2; exit 1; }
+mkdir -p build
 ARCH=$(ls "$M"/*.arch)
 VER=$(cat "$M/graph.bin" "$M/categories.txt" "$ARCH" "$RBF" "$DTB" | sha256sum | cut -c1-8)
 NAME=coredla-model-$1-$VER

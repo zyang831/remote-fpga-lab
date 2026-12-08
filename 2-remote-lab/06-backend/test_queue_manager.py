@@ -157,12 +157,11 @@ async def test_model_upload_build():
     reset()
     uploaded.clear()
     tmp = Path(tempfile.mkdtemp())
-    (tmp / "2-remote-lab" / "05-ota-artifacts").mkdir(parents=True)
-    script = tmp / "2-remote-lab" / "05-ota-artifacts" / "build-user-model.sh"
+    script = tmp / "build-user-model.sh"
     script.write_text("#!/bin/sh\ncase $1 in bad) echo 'dlac: boom' >&2; exit 1;; esac\n"
                       "echo '=== compiling for the FPGA'\nsleep 0.05\necho compiling\necho coredla-model-$1-deadbeef\n")
     script.chmod(0o755)
-    config.EDGE_AI_DIR = tmp
+    config.OTA_DIR = tmp
     job = qm.join()
 
     async def body():
@@ -300,7 +299,7 @@ async def test_skip_preempts_active():
 async def test_delete_model():
     reset()
     config.MODEL_CATALOG["tmp-x"] = "coredla-model-tmp-x-deadbeef"
-    d = config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / "tmp-x"
+    d = config.MODELS_DIR / "tmp-x"
     d.mkdir(parents=True, exist_ok=True)
     (d / "name").write_text("tmp-x\n")
     assert await qm.delete_model("fruit") == "not a user-uploaded model"

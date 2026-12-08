@@ -14,9 +14,9 @@ Pin cores outside this script: `taskset -c 2,3 ...` (A76 = cpu2-3 on the board).
 import argparse, csv, os, sys, statistics as st
 import numpy as np, openvino as ov
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness import Series, DATA, sha
+from harness import Series, DATA, MODELS, sha
 
-M = os.path.expanduser("~/edge-ai-demo/models")
+M = MODELS
 DEFAULT = {"resnet18": f"{M}/fruit-v1/model.xml", "resnet50": f"{M}/my-flags/model.xml"}  # my-flags = ResNet-50 (53 convs)
 
 

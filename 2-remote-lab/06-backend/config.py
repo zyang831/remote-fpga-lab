@@ -1,7 +1,13 @@
 import os
 from pathlib import Path
 
+import labenv
+
 BASE_DIR = Path(__file__).parent
+REPO_ROOT = labenv.REPO_ROOT
+MODELS_DIR = REPO_ROOT / "2-remote-lab" / "02-models"
+OTA_DIR = REPO_ROOT / "2-remote-lab" / "05-ota-artifacts"
+BUILD_DIR = REPO_ROOT / "build"  # build-model.sh writes <artifact>.mender here
 
 MENDER_URL = os.environ["MENDER_URL"]
 MENDER_USER = os.environ["MENDER_USER"]
@@ -22,7 +28,7 @@ MAX_RBF_BYTES = int(os.environ.get("MAX_RBF_BYTES", 8 * 1024 * 1024))
 RBF_MAGIC = bytes.fromhex("9548296250000000")
 MIN_RBF_BYTES = 1024 * 1024
 
-BOARD_STREAM_URL = os.environ.get("BOARD_STREAM_URL", "http://coredla:8080/stream")
+BOARD_STREAM_URL = os.environ["BOARD_STREAM_URL"]  # default in lab.env
 
 DTB_PATH = BASE_DIR / "assets" / "my_overlay.dtb"
 GHRD_RBF_PATH = BASE_DIR / "assets" / "ghrd.core.rbf"
@@ -34,12 +40,12 @@ RELEASE_RETRIES = 10
 RELEASE_RETRY_SECONDS = 30
 
 # Phase 1 (edge AI demo): inference goes over ssh to the board's dla-server
-# spool, never through Mender. Key auth as terasic, see ~/edge-ai-demo/README.md.
-BOARD_SSH = os.environ.get("BOARD_SSH", "terasic@coredla")
+# spool, never through Mender. Key auth as terasic, see docs/guides/04-board-inference-services.md.
+BOARD_SSH = os.environ["BOARD_SSH"]  # default in lab.env
 BOARD_SPOOL = os.environ.get("BOARD_SPOOL", "/var/lib/dla/spool")
 BOARD_MODEL_DIR = os.environ.get("BOARD_MODEL_DIR", "/var/lib/dla/model")
 # Phase 2: model catalog. name -> coredla-model artifact already on the Mender
-# server (built + uploaded by ~/edge-ai-demo/2-remote-lab/05-ota-artifacts/build-model.sh +
+# server (built + uploaded by 2-remote-lab/05-ota-artifacts/build-model.sh +
 # mender-deploy.sh). MODEL_CATALOG="fruit=coredla-model-fruit-7580298c,flag=..."
 # The first entry is the default: put back after a session that programmed its
 # own .rbf over the DLA design, unless that session switched to another one.
@@ -53,12 +59,11 @@ MODEL_CATALOG = dict(
 MODEL_NAME = next(iter(MODEL_CATALOG))
 BUILTIN_MODELS = frozenset(MODEL_CATALOG)  # user uploads may not shadow these
 
-# Phase 3: user IR upload. Files land in EDGE_AI_DIR/2-remote-lab/02-models/<name>/ and
-# 2-remote-lab/05-ota-artifacts/build-user-model.sh (CPU smoke + dla_compiler + bundle) runs there.
-EDGE_AI_DIR = Path(os.environ.get("EDGE_AI_DIR", Path.home() / "edge-ai-demo"))
+# Phase 3: user IR upload. Files land in MODELS_DIR/<name>/ and
+# OTA_DIR/build-user-model.sh (CPU smoke + dla_compiler + bundle) runs there.
 # Uploads must be the notebook kit's ResNet-18 (fine-tuned from fruit-v1), the same
 # backbone as the catalog models (2026-09-28).
-REFERENCE_IR_XML = EDGE_AI_DIR / "2-remote-lab" / "02-models" / "fruit-v1" / "model.xml"
+REFERENCE_IR_XML = MODELS_DIR / "fruit-v1" / "model.xml"
 MAX_IR_XML_BYTES = int(os.environ.get("MAX_IR_XML_BYTES", 1024 * 1024))
 MAX_IR_BIN_BYTES = int(os.environ.get("MAX_IR_BIN_BYTES", 128 * 1024 * 1024))
 MAX_CATEGORIES_BYTES = int(os.environ.get("MAX_CATEGORIES_BYTES", 64 * 1024))

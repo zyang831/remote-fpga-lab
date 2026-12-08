@@ -1,7 +1,7 @@
 """D3 stage breakdown: python3 run_D3.py model|bit N. Per run: PC phase events + board journal markers -> data/D3-<kind>/stages.csv, raw/<i>_board.txt.
 Board clock offset (board minus PC) is measured first and subtracted. Stage = difference of consecutive markers; missing marker -> blank."""
 import sys, re, time, csv, subprocess, statistics as st, datetime as dt, requests, harness as h
-R = "/home/<user>/edge-ai-demo/demo/webui/1-bitstream"
+R = h.BITSTREAMS  # withheld .rbf files, docs/NOT_INCLUDED.md
 kind, n = sys.argv[1], int(sys.argv[2]); off, rtt = h.clock_offset(20)
 M = [("pickup", r'Deployment with ID .* started'), ("install_start", r'Stopping CoreDLA inference server'),
      ("overlay_removed", r'mSGDMA Userio driver removed'), ("fabric_write", r'writing output_design\.core\.rbf'),

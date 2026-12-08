@@ -16,6 +16,6 @@ while time.monotonic() - tm < 200:
 t1 = time.time(); time.sleep(4)
 with open(f"{out}/{kind}_pc.txt", "w") as f:
     f.write(f"t0 {t0:.3f}\n" + "".join(f"{t:.3f} {k} {v}\n" for t, k, v in ev))
-log = subprocess.run(["ssh", "terasic@coredla", f"journalctl --no-pager -o short-iso-precise --since '@{t0-2:.0f}' --until '@{t1+5:.0f}' | cut -c1-230"], capture_output=True, text=True, timeout=60).stdout
+log = subprocess.run(["ssh", h.BOARD, f"journalctl --no-pager -o short-iso-precise --since '@{t0-2:.0f}' --until '@{t1+5:.0f}' | cut -c1-230"], capture_output=True, text=True, timeout=60).stdout
 open(f"{out}/{kind}_board.txt", "w").write(log)
 h.finish(j); print(len(ev), "events", len(log.splitlines()), "board lines", f"{t1-t0:.1f}s")

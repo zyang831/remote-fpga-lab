@@ -2,10 +2,9 @@
 Records HTTP status, message, whether a Mender deployment was created (total count before/after), seconds to answer, board state afterwards."""
 import sys, os, re, time, csv, json, random, asyncio, subprocess, requests, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
-for l in open(os.path.expanduser("~/mender/lab-backend/lab-backend.env")):
-    if "=" in l and not l.startswith("#"): k, v = l.strip().split("=", 1); os.environ.setdefault(k, v)
-sys.path.insert(0, os.path.expanduser("~/mender/lab-backend")); import mender_client as mc
-R = os.path.expanduser("~/edge-ai-demo"); FV = f"{R}/2-remote-lab/02-models/fruit-v1"; MF = f"{R}/2-remote-lab/02-models/my-flags"
+h.load_backend_env()
+import mender_client as mc  # harness put 06-backend on sys.path
+FV = f"{h.MODELS}/fruit-v1"; MF = f"{h.MODELS}/my-flags"
 which = sys.argv[1] if len(sys.argv) > 1 else "all"; reps = int(sys.argv[2]) if len(sys.argv) > 2 else 3
 def dep_total():
     async def f(): return int((await mc._request("GET", "/api/management/v1/deployments/deployments", params={"per_page": 1})).headers["X-Total-Count"])
@@ -26,7 +25,7 @@ def restore():  # last resort: re-apply the idle design on the board (needs BOAR
     import shlex
     cmd = f"echo {shlex.quote(os.environ['BOARD_SUDO'])} | sudo -S -p '' sh -c 'cp /var/lib/dla/idle/* /lib/firmware/ && /usr/local/sbin/coredla-fpga-up.sh && systemctl start dla-server'"
     subprocess.run(["ssh", h.BOARD, cmd], capture_output=True, timeout=300)
-d = tempfile.mkdtemp(); valid = open(f"{R}/demo/webui/1-bitstream/led-bouncing.core.rbf", "rb").read()
+d = tempfile.mkdtemp(); valid = open(f"{h.BITSTREAMS}/led-bouncing.core.rbf", "rb").read()
 BIT = {  # case -> (filename, bytes)
  "empty file": ("a.core.rbf", b""), "random bytes 2 MiB": ("a.core.rbf", os.urandom(2 << 20)),
  "valid header, 64 KiB cut": ("a.core.rbf", valid[:65536]), "valid file cut to 75%": ("a.core.rbf", valid[: int(len(valid) * .75)]),

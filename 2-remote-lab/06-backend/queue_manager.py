@@ -145,7 +145,7 @@ def switch_model(job_id: str, name: str) -> bool:
 
 
 def build_model(job_id: str, name: str) -> bool:
-    """Hand an uploaded IR (already in EDGE_AI_DIR/2-remote-lab/02-models/<name>/) to the loop: compile,
+    """Hand an uploaded IR (already in MODELS_DIR/<name>/) to the loop: compile,
     bundle, upload, add to the catalog, then deploy it. False unless idle active."""
     if not _idle_active(job_id):
         return False
@@ -166,8 +166,8 @@ async def delete_model(name: str) -> str | None:
     if _active and name in (_active.pending_model, _active.pending_upload):
         return "that model is being deployed"
     artifact = config.MODEL_CATALOG.pop(name)
-    shutil.rmtree(config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / name, ignore_errors=True)
-    (config.EDGE_AI_DIR / "build" / f"{artifact}.mender").unlink(missing_ok=True)
+    shutil.rmtree(config.MODELS_DIR / name, ignore_errors=True)
+    (config.BUILD_DIR / f"{artifact}.mender").unlink(missing_ok=True)
     try:
         await mender_client.delete_artifact(artifact)
     except Exception as e:  # Mender keeps artifacts referenced by past deployments
@@ -244,7 +244,7 @@ async def _build(job: Job) -> None:
     The loop blocks meanwhile, like it does for a deploy: one compile at a time.
     Lines the script prints as "=== <step>" become the phase shown in the browser."""
     name, job.pending_upload = job.pending_upload, None
-    script = config.EDGE_AI_DIR / "2-remote-lab" / "05-ota-artifacts" / "build-user-model.sh"
+    script = config.OTA_DIR / "build-user-model.sh"
     proc = await asyncio.create_subprocess_exec(
         str(script), name, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
     )
@@ -274,7 +274,7 @@ async def _build(job: Job) -> None:
     job.phase = "uploading the compiled model to the update server"
     try:
         if not await mender_client.artifact_exists(artifact):
-            await mender_client.upload_artifact(config.EDGE_AI_DIR / "build" / f"{artifact}.mender")
+            await mender_client.upload_artifact(config.BUILD_DIR / f"{artifact}.mender")
     except Exception as e:
         job.upload_state, job.upload_error = "failed", f"artifact upload failed: {type(e).__name__}: {e}"
         log.exception("artifact upload of %s failed for job %s", artifact, job.id)

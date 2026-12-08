@@ -7,8 +7,9 @@
 # read by the FPGA plugin from COREDLA_ROOT and must match the graph.
 set -eu
 cd "$(dirname "$0")/../.."
+. ./lab.env
 LIBS=build/runtime-libs
-BOARD=${BOARD:-terasic@coredla}
+BOARD=${BOARD:-$BOARD_SSH}
 if [ ! -d $LIBS ]; then
     mkdir -p $LIBS/hetero_plugin
     scp -q $BOARD:app/{plugins.xml,build_version.txt,build_os.txt,libcoreDlaRuntimePlugin.so,libhps_platform_mmd.so,libdla_compiled_result.so,libopenvino.so.2460,libopenvino_arm_cpu_plugin.so,libopenvino_ir_frontend.so.2460,libopencv_core.so.408,libopencv_imgcodecs.so.408,libopencv_imgproc.so.408} $LIBS/

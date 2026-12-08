@@ -1,7 +1,7 @@
 """D15: own-model upload to live (method of MEASURE_VI.md line 6), random 0-5 s gap (seed 1).
 python3 run_D15.py N   (N excludes the 1 warm-up). Rows -> data/D15-ownmodel/runs.csv. Time = POST upload until /session/model reports the new name."""
 import sys, time, random, requests, harness as h
-d = "/home/fyp-student/edge-ai-demo/2-remote-lab/02-models/fruit-v1"; n = int(sys.argv[1]); env = open(f"{h.DATA}/env.md").readline().strip()
+d = f"{h.MODELS}/fruit-v1"; n = int(sys.argv[1]); env = open(f"{h.DATA}/env.md").readline().strip()
 random.seed(1); j = h.join(); made = []
 def fresh(need):
     global j

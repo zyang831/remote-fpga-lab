@@ -3,9 +3,8 @@
 Simulated devices are decommissioned on exit. Results -> data/D12-load/."""
 import sys, os, time, json, base64, asyncio, statistics as st, csv, subprocess, requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
-for l in open(os.path.expanduser("~/mender/lab-backend/lab-backend.env")):
-    if "=" in l and not l.startswith("#"): k, v = l.strip().split("=", 1); os.environ.setdefault(k, v)
-sys.path.insert(0, os.path.expanduser("~/mender/lab-backend")); import mender_client as mc, config, httpx
+h.load_backend_env()
+import mender_client as mc, config, httpx  # harness put 06-backend on sys.path
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import hashes, serialization
 U = config.MENDER_URL; levels = [int(x) for x in sys.argv[1].split(",")]; nsw = int(sys.argv[2]) if len(sys.argv) > 2 else 4

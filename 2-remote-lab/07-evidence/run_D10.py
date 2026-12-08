@@ -1,6 +1,6 @@
 """D10 video bandwidth: python3 run_D10.py [seconds]. Per condition: N viewers pull for T s; bytes counted at the client, NIC counters from the lab PC.
 live = backend SSE /session/camera/stream (needs an active session); webcam = board MJPEG http://coredla:8080/stream."""
-import sys, time, threading, csv, requests, subprocess, harness as h
+import os, sys, time, threading, csv, requests, subprocess, harness as h
 T = float(sys.argv[1]) if len(sys.argv) > 1 else 30
 ifs = ["eno1", "tailscale0", "lo"]
 def nic(): return {i: tuple(int(open(f"/sys/class/net/{i}/statistics/{d}_bytes").read()) for d in ("rx", "tx")) for i in ifs}
@@ -23,7 +23,7 @@ with h.Series("D10-video", "") as s, open(f"{s.dir}/viewers.csv", "a", newline="
     for kind, n in conds:
         time.sleep(8); a, la = nic(), load(); t0 = time.monotonic(); out = {}
         if kind == "live": url, p = f"{h.BACKEND}/session/camera/stream", {"job_id": j}
-        else: url, p = "http://coredla:8080/stream", None
+        else: url, p = os.environ["BOARD_STREAM_URL"], None
         th = [threading.Thread(target=viewer, args=(url, out, i, p)) for i in range(n)]
         [x.start() for x in th]
         if n == 0: time.sleep(T)

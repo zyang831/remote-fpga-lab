@@ -1,3 +1,13 @@
 __pycache__/
 *.pyc
 .codegraph/
+
+# Build outputs and generated data (see lab.env and docs/NOT_INCLUDED.md)
+/build/
+/demo-images/
+
+# The backend runs from this checkout: keep its secrets and runtime files out
+2-remote-lab/06-backend/lab-backend.env
+2-remote-lab/06-backend/.venv/
+2-remote-lab/06-backend/uploads/
+2-remote-lab/06-backend/uvicorn.log

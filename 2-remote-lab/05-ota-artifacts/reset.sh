@@ -12,16 +12,19 @@
 #   ./reset.sh [artifact-name]
 #
 # Mender creds: MENDER_USER / MENDER_PASS from the environment, else from the
-# backend's ~/mender/lab-backend/lab-backend.env (the systemd unit reads the same file).
+# backend's 2-remote-lab/06-backend/lab-backend.env (the systemd unit reads the same file).
 # Optional: SESSION_SECONDS (longer slot for a demo), BOARD_SUDO_PASS.
 set -eu
+cd "$(dirname "$0")/../.."
+. ./lab.env
 U=${MENDER_URL:-https://mender.example.ts.net}
 DEV=${DEVICE_ID:-56bc13f6-c33d-4637-8f25-c4eb03605b40}
 NAME=${1:-coredla-model-fruit-7580298c}   # same as the backend catalog default (camera arch)
-BOARD=${BOARD_SSH:-terasic@coredla}
-STREAM=${BOARD_STREAM_URL:-http://coredla:8080/stream}
-LAB=~/mender/lab-backend
-PATTERN="uvicorn main:app --host 0.0.0.0 --port 8000"
+BOARD=$BOARD_SSH
+STREAM=$BOARD_STREAM_URL
+LAB=$REPO_ROOT/2-remote-lab/06-backend
+PORT=${BACKEND_URL##*:}
+PATTERN="uvicorn main:app --host 0.0.0.0 --port $PORT"
 UNITS="coredla-fpga dla-server ustreamer"
 FAIL=0
 ok()   { printf '  \033[32mok\033[0m   %s\n' "$*"; }
@@ -42,12 +45,12 @@ nmcli -t -f NAME,DEVICE con show --active | grep -qx 'board-share:eno1' \
     && ok "PC shares its WiFi to the board (board-share on eno1)" \
     || bad "board-share not active on eno1, board has no network (fix: sudo nmcli con up board-share)"
 $SSH true 2>/dev/null && ok "board reachable ($BOARD)" \
-    || { bad "cannot ssh $BOARD; nothing changed (see demo/RUNBOOK.md 'Board unreachable')"; exit 1; }
+    || { bad "cannot ssh $BOARD; nothing changed (see docs/guides/05-board-network-wifi.md)"; exit 1; }
 
 # ---- 1. stop backend, clear leftovers ---------------------------------------
 step "stop lab-backend"
-sudo systemctl stop lab-backend   # unit: ~/mender/lab-backend/lab-backend.service
-pkill -f "$PATTERN" || true       # a stray hand-started one would hold :8000
+sudo systemctl stop lab-backend   # unit: 2-remote-lab/06-backend/lab-backend.service
+pkill -f "$PATTERN" || true       # a stray hand-started one would hold the port
 for _ in $(seq 1 20); do pgrep -f "$PATTERN" >/dev/null || break; sleep 0.5; done
 pgrep -f "$PATTERN" >/dev/null && { pkill -9 -f "$PATTERN" || true; sleep 1; }  # stray stuck on open tabs
 pgrep -f "$PATTERN" >/dev/null && bad "backend still running" || ok "stopped (queue wiped)"
@@ -120,11 +123,11 @@ step "start lab-backend"
 if [ -n "${SESSION_SECONDS:-}" ]; then sudo systemctl set-environment SESSION_SECONDS="$SESSION_SECONDS"
 else sudo systemctl unset-environment SESSION_SECONDS; fi
 sudo systemctl start lab-backend
-for _ in $(seq 1 30); do curl -sf -o /dev/null http://localhost:8000/config && break; sleep 0.5; done
-curl -sf -o /dev/null http://localhost:8000/config && ok "up (pid $(pgrep -n -f "$PATTERN"))" \
-    || { bad "backend not answering on :8000, see $LAB/uvicorn.log"; exit 1; }
-CAT=$(curl -sf http://localhost:8000/session/models) && ok "catalog $CAT" || bad "/session/models failed"
-if M=$(curl -sf http://localhost:8000/session/model); then
+for _ in $(seq 1 30); do curl -sf -o /dev/null $BACKEND_URL/config && break; sleep 0.5; done
+curl -sf -o /dev/null $BACKEND_URL/config && ok "up (pid $(pgrep -n -f "$PATTERN"))" \
+    || { bad "backend not answering on $BACKEND_URL, see $LAB/uvicorn.log"; exit 1; }
+CAT=$(curl -sf $BACKEND_URL/session/models) && ok "catalog $CAT" || bad "/session/models failed"
+if M=$(curl -sf $BACKEND_URL/session/model); then
     ok "board answers: $(echo "$M" | python3 -c 'import sys,json;m=json.load(sys.stdin);print(m["name"], len(m["categories"]), "classes")')"
 else
     bad "/session/model failed: board classifier not answering over ssh"
@@ -133,7 +136,7 @@ fi
 
 echo
 if [ "$FAIL" = 0 ]; then
-    echo "READY. Open http://localhost:8000 and click Join queue (an old tab shows 'Session lost' - that is expected, join again)."
+    echo "READY. Open $BACKEND_URL and click Join queue (an old tab shows 'Session lost' - that is expected, join again)."
 else
     echo "NOT READY: fix the FAIL lines above and rerun." >&2
     exit 1

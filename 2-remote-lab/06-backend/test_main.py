@@ -177,7 +177,7 @@ def test_model_upload_validation():
     """The fruit-v1 IR is a valid user upload (the notebook kit, ResNet-18, N=15); everything else must bounce."""
     import shutil
 
-    flag = config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / "fruit-v1"
+    flag = config.MODELS_DIR / "fruit-v1"
     xml, cats = (flag / "model.xml").read_bytes(), (flag / "categories.txt").read_bytes()
     bin_size = (flag / "model.bin").stat().st_size
 
@@ -207,11 +207,11 @@ def test_model_upload_validation():
         r = upload("t-flag", bin_bytes=b"\0" * (bin_size - 4), job_id=job.id)
         assert r.status_code == 400 and "model.bin is" in r.json()["detail"], r.text
         assert upload("t-flag", bin_bytes=b"\0" * (config.MAX_IR_BIN_BYTES + 1), job_id=job.id).status_code == 413
-        assert (config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / "t-flag").exists() is False  # nothing written on reject
+        assert (config.MODELS_DIR / "t-flag").exists() is False  # nothing written on reject
 
         r = upload("t-flag", job_id=job.id)
         assert r.status_code == 200 and r.json() == {"building": True, "classes": 15}, r.text
-        d = config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / "t-flag"
+        d = config.MODELS_DIR / "t-flag"
         assert (d / "model.bin").stat().st_size == bin_size and (d / "name").read_text() == "t-flag\n"
         assert job.upload_state == "building" and job.pending_upload == "t-flag"
         assert upload("t-flag2", job_id=job.id).status_code == 409  # one build at a time
@@ -220,8 +220,8 @@ def test_model_upload_validation():
         assert (d / "model.bin").read_bytes()[:1] == b"\0"
     finally:
         qm._active = None
-        shutil.rmtree(config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / "t-flag", ignore_errors=True)
-        shutil.rmtree(config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / "t-flag2", ignore_errors=True)
+        shutil.rmtree(config.MODELS_DIR / "t-flag", ignore_errors=True)
+        shutil.rmtree(config.MODELS_DIR / "t-flag2", ignore_errors=True)
 
 
 def test_live_camera_gate_and_parse():

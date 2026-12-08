@@ -262,7 +262,7 @@ async def session_model_upload(
     weights = await model_bin.read()
     if not qm._idle_active(job_id):
         raise HTTPException(409, "not the active session, or a deploy is already running")
-    d = config.EDGE_AI_DIR / "2-remote-lab" / "02-models" / name
+    d = config.MODELS_DIR / name
     d.mkdir(parents=True, exist_ok=True)
     (d / "model.xml").write_bytes(xml)
     (d / "categories.txt").write_text("".join(f"{c}\n" for c in cats))  # normalized line endings

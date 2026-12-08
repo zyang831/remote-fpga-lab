@@ -14,10 +14,25 @@ CSV columns: index,input,sha256,result,seconds,env,warmup. result is "ok" or "fa
 import csv, hashlib, math, os, statistics as st, subprocess, sys, time, traceback
 import requests
 
-DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
 COLS = ["index", "input", "sha256", "result", "seconds", "env", "warmup"]
-BACKEND = os.environ.get("BACKEND", "http://localhost:8000")
-BOARD = os.environ.get("BOARD_SSH", "terasic@coredla")
+# The backend's modules (mender_client, config) and the repo's lab.env, via labenv.
+BACKEND_DIR = os.path.normpath(os.path.join(HERE, "..", "06-backend"))
+sys.path.insert(0, BACKEND_DIR)
+import labenv  # noqa: E402  sets REPO_ROOT and the lab.env defaults
+REPO = str(labenv.REPO_ROOT)
+MODELS = os.path.join(REPO, "2-remote-lab", "02-models")
+BITSTREAMS = os.environ["BITSTREAM_DIR"]  # withheld .rbf files, see docs/NOT_INCLUDED.md
+BACKEND = os.environ.get("BACKEND", os.environ["BACKEND_URL"])
+BOARD = os.environ["BOARD_SSH"]
+
+
+def load_backend_env():
+    """Mender creds etc. from the backend's lab-backend.env, for scripts that call mender_client."""
+    for l in open(os.path.join(BACKEND_DIR, "lab-backend.env")):
+        if "=" in l and not l.startswith("#"):
+            k, v = l.strip().split("=", 1); os.environ.setdefault(k, v)
 
 
 def sha(path):
@@ -157,7 +172,7 @@ def env_report():
     add("lab PC CPU", sh("lscpu | grep 'Model name' | sed 's/.*: *//'"))
     add("lab PC RAM", sh("free -h | awk '/Mem:/{print $2}'"))
     add("lab PC OS / kernel", sh("(. /etc/os-release; echo $PRETTY_NAME); uname -r").replace("\n", " / "))
-    add("backend commit", sh("git -C ~/mender/lab-backend log --oneline -1"))
+    add("backend commit", sh(f"git -C '{REPO}' log --oneline -1"))
     add("Mender server images (id, created)", sh(
         "docker images --format '{{.Repository}}:{{.Tag}} {{.ID}} {{.CreatedSince}}' | grep -E 'deployments|deviceauth|useradm'"
     ).replace("\n", "; "))
