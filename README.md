@@ -35,6 +35,6 @@ Our code is MIT (`LICENSE`). Third-party material keeps its own licence:
 - flag images: per `2-remote-lab/03-training/flag-images/SOURCES.md`
 - models: derived from the torchvision ResNet-18 weights
 
-This project is not affiliated with or endorsed by Terasic, Altera or Mender. The names are trademarks of their owners.
+This project is not affiliated with or endorsed by Terasic or Mender. The names are trademarks of their owners.
 
 The snapshot and the old folder names are in [`SNAPSHOT.md`](SNAPSHOT.md).
