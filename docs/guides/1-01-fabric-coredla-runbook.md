@@ -1,9 +1,16 @@
-# CoreDLA on DE25-Nano — Replication Runbook
+# Build the CoreDLA fabric design and run `dla_benchmark`
 
-Reproduces the configuration that ran `dla_benchmark` end-to-end on 2026-08-17
-(8 iterations, 2.1033 FPS system / 4.3302 FPS per IP instance, IP clock 100.0000 MHz).
+This runbook takes a DE25-Nano from the Terasic GHRD to a working CoreDLA inference run. It covers REPLICATION step 1 and Part 1 check 2.
 
-Host prerequisites (exact versions — the design was built and verified only with these):
+**What you get:** a `golden_top.core.rbf` with the CoreDLA IP and an mSGDMA, a board that loads it at boot, and a `dla_benchmark` run that matches ours. Our run on 2026-08-17 did 8 iterations at 2.1033 FPS system and 4.3302 FPS per IP instance, with an IP clock of 100.0000 MHz.
+
+**Time:** about a day. The Quartus compile and the runtime build take several hours each.
+
+**How to read it:** each phase ends with a verification block. Do not start the next phase until it passes. A "Gotcha" under a step is a problem we hit at that step. `[VERIFY: ...]` and `[EXTERNAL STEP: ...]` mark things we did not record.
+
+## Before you start
+
+Use these exact versions. We built and verified the design only with them.
 
 | Component | Version | Path |
 |---|---|---|
@@ -12,13 +19,21 @@ Host prerequisites (exact versions — the design was built and verified only wi
 | OpenVINO | 2024.6.0 | `/opt/intel/openvino_2024` → `openvino_2024.6.0` |
 | Cross compiler | `aarch64-linux-gnu-gcc` 13.3.0 | system |
 
-Target: DE25-Nano rev B, Agilex 5 `A5EB013BB23BE4SCS`, 1 GiB LPDDR4, SD boot only
-(`/dev/mmcblk0p1` FAT32 boot, `/dev/mmcblk0p2` ext3 rootfs), console `ttyS0` @115200,
-login `terasic` / `<BOARD_PASSWORD>`. JTAG is not used anywhere in this flow.
+The target board:
 
----
+- DE25-Nano rev B, Agilex 5 `A5EB013BB23BE4SCS`, 1 GiB LPDDR4.
+- SD boot only: `/dev/mmcblk0p1` is the FAT32 boot partition, `/dev/mmcblk0p2` the ext3 rootfs.
+- Console on `ttyS0` at 115200 baud. Login `terasic` / `<BOARD_PASSWORD>`.
+- This flow does not use JTAG.
 
-## Phase 1 — Integrate DLA IP into the DE25-Nano GHRD and build the bitstream
+| phase | what it does | where |
+|---|---|---|
+| 1 | adds the DLA IP and the mSGDMA to the GHRD and builds the bitstream | lab PC |
+| 2 | records the baseline SD image | lab PC |
+| 3 | builds the kernel modules, device tree, MMD and runtime, and installs them | lab PC, then board |
+| 4 | runs the benchmark | board |
+
+## Phase 1: add the DLA IP to the GHRD and build the bitstream
 
 Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GHRD`.
 
@@ -228,9 +243,9 @@ Required: `BURST_ENABLE = 0`, `STRIDE_ENABLE = 0`, `UNALIGNED_ACCESSES_ENABLE = 
 `DESCRIPTOR_FIFO_DEPTH = 128`, `LENGTH_WIDTH = 21`. Together with the step 20 fit/timing
 numbers this proves the phase.
 
----
+## Phase 2: create and flash the SD card image
 
-## Phase 2 — Create and flash the SD card image
+To build an SD image from scratch, follow [1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md) instead. It fills the gaps marked below and already contains the Phase 3 changes. This phase records the baseline image that our qualified run started from.
 
 The image is a **bare bootable baseline**: kernel, u-boot, Ubuntu rootfs. It contains no
 bitstream, no CoreDLA device tree, no msgdma modules and no application payload — all of that
@@ -286,9 +301,7 @@ Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
 `891271690f0d39fa26a98d74131451d4`. Confirm p2 mounts and holds
 `/lib/modules/6.12.11-gd7d192a9ddd9-dirty/`.
 
----
-
-## Phase 3 — Enable the runtime
+## Phase 3: enable the runtime
 
 ### Host: kernel modules and device tree
 
@@ -584,9 +597,7 @@ Required: `b'2025.3.1/20\x00\x00\x00\x00\x00'` and `AGX5_Small_NoSoftmax`. Along
 must show `GICv3  52 Level  20021000.msgdma` with a nonzero and rising count, and
 `ls -l /dev/msgdma_coredla0` must show `crw-rw---- root terasic` (511:0).
 
----
-
-## Phase 4 — Run the benchmark on the board
+## Phase 4: run the benchmark on the board
 
 1. ```bash
    export COREDLA_ROOT=/home/terasic/app

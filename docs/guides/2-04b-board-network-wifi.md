@@ -1,7 +1,14 @@
-# STEP 5: USB WiFi Dongle Bring-Up (AIC8800D80)
+# Bring up the USB Wi-Fi dongle (AIC8800D80)
 
-Manual replication guide for enabling WiFi on DE25-Nano via USB dongle.
-Tested on board-01, kernel `6.12.11-gd7d192a9ddd9-dirty`, Ubuntu 22.04 aarch64.
+This guide gives the DE25-Nano a network uplink through a USB Wi-Fi dongle. The board needs it for package installs and Tailscale (REPLICATION, "Board network"). We verified this path end to end. Ethernet to a DHCP router also works, but we did not verify it end to end.
+
+**What you get:** a `wlx<mac>` interface that joins your Wi-Fi at boot and survives a replug.
+
+**Time:** the driver cross-build, plus about 6 minutes to send the 1 MB driver package over the serial cable.
+
+**How to use it:** on a fresh board with no network, follow the [Quick path](#quick-path-a-fresh-board-with-only-the-usb-serial-cable-verified-2026-11-19). Sections 1 to 8 explain each part in detail. Read "Notes / gotchas" at the end if the link drops.
+
+Tested on board-01: kernel `6.12.11-gd7d192a9ddd9-dirty`, Ubuntu 22.04 aarch64.
 
 ## 0. Background
 
@@ -88,7 +95,7 @@ sudo modprobe aic8800_fdrv; sleep 8; ip -br a                # a wlx<mac> interf
 
 **6. Set the clock before anything uses HTTPS.** The stock board starts in 2023 and downloads fail certificate checks. On your PC run `date -u '+%Y-%m-%d %H:%M:%S'` (Git Bash) and on the board: `sudo date -u -s '<that value>'`.
 
-**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with `2-05-mender-ota-tailscale.md` §2.1.
+**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with [2-05-mender-ota-tailscale](2-05-mender-ota-tailscale.md) section 2.1.
 
 ## 1. Install tools on the board
 

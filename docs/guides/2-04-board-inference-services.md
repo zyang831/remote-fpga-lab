@@ -1,4 +1,15 @@
-# DE25 Nano Step 4: Run Inference on the DLA IP — Guide + Known Issues
+# Record: first inference bring-up on the board
+
+> **You do not need this page to replicate the work.**
+>
+> - To install the board services (REPLICATION step 5), follow [`2-remote-lab/04-board-services/README.md`](../../2-remote-lab/04-board-services/README.md).
+> - To run inference on the DLA, follow [1-01-fabric-coredla-runbook](1-01-fabric-coredla-runbook.md) Phases 3 and 4. That is the flow that worked.
+>
+> This page is the log of the first attempt. It stopped at a `WriteToDDR` assertion (section 8). The qualified run in 1-01 gets past that point. These 1-01 steps change the DDR write path: the address span extender's `WINDOW_BASE` (Phase 1 step 7), the mSGDMA settings `Unaligned Accesses` and no bursts (Phase 1 step 12), the 256 KB DMA chunking (Phase 3 step 6), and the module reload that recovers a stalled DMA engine (Phase 3 step 22).
+>
+> Two parts of this log differ from the final flow. Section 3 programs the bitstream into QSPI over JTAG. In the final flow, U-Boot loads it from the FAT partition, and JTAG is not used. Section 9 uses `plugins_arm.xml`, but the qualified run used the edited `plugins.xml`.
+>
+> The problems in sections 4 to 7 are still worth reading if you hit the same symptoms.
 
 Builds on Step 3 (runtime deployed to board). Covers: confirming the
 architecture file, compiling a model, flashing the DLA-integrated bitstream,
@@ -7,13 +18,6 @@ and the kernel/runtime patches needed to actually exercise the hardware.
 Workspace: `$TOP=/home/<user>/coredla_work`, Quartus bitstream project at
 `/home/<user>/quartus_projects/CoreDLA_GHRD`, board reachable at
 `terasic@board-01` (Tailscale).
-
-**Status: in progress, past the hardware scare.** Everything through
-"compile + stage the model" works, and §7 (the `CoreDlaDevice` `numInstances_`
-assertion) is now **fixed** — it was a stale devicetree address, not a
-Platform Designer/qsys bug as an earlier pass through this concluded (see §7
-for the correction). Currently blocked one step further in, at a
-`WriteToDDR` assertion (§8) — not yet root-caused.
 
 ## 1. Confirm the architecture (.arch) file matches the bitstream
 
@@ -289,8 +293,8 @@ base GHRD) occupying `0x0`-`0x1ffff` in that same bridge window, ahead of
 where the DLA IP landed — the generic FPGA AI Suite devicetree patch
 (`coredla-agilex5-dts.patch`, applied in Step 2 §3) doesn't know about that
 and assumes a default offset that's only correct when the DLA IP is the
-*only* thing in the window. Full detail + the fix now in
-`1-02b-sdcard-bsp-build.md` §3 (search "Confirmed bug").
+*only* thing in the window. Full detail and the fix are in
+[1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md) section 3a.
 
 **Verify before trusting `0x20014000` vs `0x20020000` on any other build** —
 these are specific to this board's qsys layout, re-derive from your own
@@ -309,7 +313,7 @@ cleanly.
 UIO/msgdma module reload (§5) both need redoing before this works — neither
 persists across reboots yet.
 
-## 8. Current blocker — WriteToDDR assertion (not yet root-caused)
+## 8. Where this attempt stopped: WriteToDDR assertion
 
 With §7 fixed, `dla_benchmark` now gets one step further before failing:
 
@@ -327,7 +331,7 @@ via `address_span_extender_axi_256_0`, per the same `.amap` export used in
 §7) matches what `dma_device.cpp`/`mmd_device.cpp` assume, same class of bug
 as §7 but on the DDR data path instead of the CSR control path.
 
-## 9. Once fully working: staging + running inference
+## 9. Planned next step: staging and running inference (done in 1-01)
 
 ```bash
 # from this host, after re-flash + reconfig (§3-4) + dtb fix (§7):

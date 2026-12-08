@@ -1,16 +1,21 @@
-# DE25 Nano Step 3: CoreDLA Runtime Cross-Build + Deploy — Manual Replication Guide
+# Cross-build the CoreDLA runtime and stage it for the board
 
-Cross-builds the userspace CoreDLA runtime (`dla_benchmark`, plugins,
-streaming demo apps) for aarch64 using a Yocto Poky SDK toolchain, then
-deploys it onto the board's manually-built rootfs (see
-`1-02b-sdcard-bsp-build.md` — this is *not* a Yocto machine image, so none of
-this happens automatically via a `.wic`/`create_hps_image.sh` flow).
+This guide cross-builds the userspace CoreDLA runtime for the board's Arm cores: `dla_benchmark`, the plugins, the MMD and the streaming demo apps. It then stages them in the `app/` folder and copies that folder to the board. It is the second half of REPLICATION step 3.
 
-Workspace: `$TOP=/home/<user>/coredla_work`, FPGA AI Suite install at
-`/opt/altera/fpga_ai_suite_2025.3.1`, host OpenVINO 2024.6.0 at
-`/opt/intel/openvino_2024`.
+**What you get:** `/home/terasic/app` on the board (about 513 MB), with every binary runnable through the SDK loader. `./dla_benchmark.sh --help` prints its usage.
 
-## Prerequisites
+**Time:** several hours. The OpenVINO part of the HPS packages build is the slow part.
+
+**Why this is manual:** the board's rootfs is built by hand ([1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md)). It is not a Yocto machine image, so the vendor's `.wic` / `create_hps_image.sh` flow does not apply.
+
+## Before you start
+
+- The Yocto SDK installer from [1-03b-yocto-sdk-build](1-03b-yocto-sdk-build.md).
+- The MMD and runtime patches for this board, from [1-01-fabric-coredla-runbook](1-01-fabric-coredla-runbook.md) Phase 3 step 9. Without them the DDR size and the clock are wrong for the DE25-Nano.
+- FPGA AI Suite at `/opt/altera/fpga_ai_suite_2025.3.1`, host OpenVINO 2024.6.0 at `/opt/intel/openvino_2024`.
+- The workspace `TOP=/home/<user>/coredla_work`.
+
+## Host tools
 
 ```bash
 sudo apt-get install -y scons          # needed by OpenVINO's ARM ComputeLibrary cross-build
@@ -29,12 +34,7 @@ $TOP/runtime/.cmake_venv/bin/pip install cmake==3.31.10
 
 ## 1. Build the Yocto Poky SDK (cross-compile toolchain)
 
-Not a boot image — reuses Altera's `agilex5_mk_a5e065bb32aes1` Yocto machine
-purely for its SDK output (matching Agilex5 silicon, board-agnostic
-toolchain). Full pitfall chain (host glibc breaking `pseudo`, AppArmor
-userns, dubious ownership, locale, root check, paste-kills-build) is in
-`1-02b-sdcard-bsp-build.md`'s Yocto Poky SDK appendix — follow that section
-end to end. Output lands at:
+Follow [1-03b-yocto-sdk-build](1-03b-yocto-sdk-build.md). The installer lands at:
 
 ```
 $TOP/de25_nano_bringup/yocto_sdk_build/build/tmp/deploy/sdk/poky-*-toolchain-5.1.4.sh
@@ -111,11 +111,13 @@ source /opt/intel/openvino_2024/setupvars.sh
 source /opt/altera/fpga_ai_suite_2025.3.1/dla/bin/init_env.sh
 export PATH=/home/<user>/coredla_work/runtime/.cmake_venv/bin:$PATH
 cd /home/<user>/coredla_work/runtime
-exec ./build_runtime.sh -hps_platform -hps_machine=agilex5_mk_a5e065bb32aes1
+exec ./build_runtime.sh -hps_platform -hps_machine=agilex5_de25_nano
 EOF
 chmod +x $TOP/runtime/.run_build_runtime.sh
 $TOP/runtime/.run_build_runtime.sh > $TOP/de25_nano_bringup/build_runtime.log 2>&1
 ```
+
+**Use `-hps_machine=agilex5_de25_nano`.** It exists only after the patches from [1-01](1-01-fabric-coredla-runbook.md) Phase 3 step 9. Any other value, such as `agilex5_mk_a5e065bb32aes1`, builds cleanly but never defines `-DHPS_DE25_NANO`. The binary then uses the generic AGX5 DDR size and clock.
 
 Builds `dla_benchmark` + `libcoreDlaRuntimePlugin.so` /
 `libcoreDLAHeteroPlugin.so` / `libhps_platform_mmd.so` / etc. Note:
@@ -131,7 +133,7 @@ There's no `create_hps_image.sh`/`.wic` flow for this manual rootfs, but its
 rsync file list (lines ~423-466 of `runtime/create_hps_image.sh`) is the
 proven set of files to deploy — reuse it, just re-rooted. Vendor default is
 `/home/root/app` (Yocto's default user); this rootfs's actual user is
-`terasic` (UID 1000, see `1-02b-sdcard-bsp-build.md`), so target
+`terasic` (UID 1000, see [1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md)), so target
 `/home/terasic/app` instead.
 
 ```bash
@@ -243,13 +245,9 @@ Sanity check on-target:
 ssh terasic@<board-host> 'cd ~/app && ./dla_benchmark.sh --help'
 ```
 
-## Known gaps / not yet done
+## Next steps
 
-- No compiled model staged on the board. `run_inference_stream.sh` points at
-  `/home/root/resnet-50-tf/...`, which doesn't exist on this rootfs (real
-  path would be `/home/terasic/...`). Producing the compiled `.bin` +
-  `.arch` and copying it over is the next milestone — running actual
-  inference end-to-end.
+- This guide stages no compiled model. [1-01](1-01-fabric-coredla-runbook.md) Phase 3 steps 13 to 15 compile ResNet-50 and stage it, and Phase 4 runs it. `run_inference_stream.sh` still points at `/home/root/resnet-50-tf/...`, which does not exist on this rootfs. The real path is `/home/terasic/...`.
 - `de25_nano_bringup/rootfs_build/rootfs/` (the local staging tree used to
   bake `sdcard.img`) and the live board are now **out of sync** if you
   followed step 8 directly against the board rather than rebuilding

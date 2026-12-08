@@ -1,37 +1,48 @@
-# Mender OTA (Open Source, docker-compose) + Tailscale on Ubuntu — Complete Single-Board Eval/Dev Setup Guide
+# Set up the Mender server, the Mender client and Tailscale
 
-## TL;DR
+This guide sets up over-the-air updates for the board: a Mender Server on the lab PC, the Mender client on the board, and Tailscale as the private network between them. It is REPLICATION step 6.
 
-- **This is fully achievable today** with a Mender Server v4.1.x docker-compose evaluation stack (Traefik-based) on one Ubuntu 24.04/26.04 host, a `mender-client4` board, and Tailscale providing the private network plus a real Let's Encrypt TLS certificate for the server's MagicDNS name — no port forwarding required.
-- The biggest version-specific gotchas: (1) the Mender server repo was consolidated into `github.com/mendersoftware/mender-server` and v4 uses **Traefik**, not the old nginx `mender-api-gateway` (so the old `ALLOWED_HOSTS` env var and `docker.mender.io` cert volume mounts no longer apply); (2) the v4 compose stack has **no single "custom domain + cert" env var** — you set `MENDER_HOSTNAME` and drop your cert into `compose/certs/`; (3) the client package is `mender-client4` with systemd services `mender-authd`/`mender-updated` (not `mender-client`).
-- Tailscale does **not** provide WAN uplink failover; you get that on the board with NetworkManager route metrics (Ethernet < WiFi < hotspot), while Tailscale silently re-establishes the tunnel (direct → DERP relay) over whichever uplink wins.
-- **[2026-07 update] board-01 now has a real second uplink.** A USB WiFi dongle (AIC8800D80 chipset) is bring-up'd and working on board-01 — see §4.1 below. It requires an out-of-tree driver and a mode-switch quirk on every power cycle, both handled by an installed udev rule, so from Mender's/Tailscale's point of view it behaves like an ordinary NetworkManager-managed WiFi connection once up.
+**What you get:** the board shows up as an accepted device in the Mender UI, and it reaches the server over Tailscale with a real Let's Encrypt certificate. You need no port forwarding.
 
-## Key Findings
+**Time:** about half a day, most of it the first server start and the Tailscale certificate.
 
-**Current versions (verified July 2026):**
+| part | what it does | where |
+|---|---|---|
+| 1 | Docker, Tailscale with HTTPS certificates, the Mender Server v4 docker-compose stack | lab PC |
+| 2 | Tailscale and the Mender client (`mender-client4`), `mender.conf`, a stable device identity | board |
+| 3 | end-to-end checks | both |
+| 4 | Wi-Fi as a fallback uplink (optional) | board |
 
-- **Ubuntu LTS:** 26.04 LTS "Resolute Raccoon" — per Canonical's official announcement (lists.ubuntu.com, 2026-04-23) it was released April 23, 2026 and "will continue to receive security updates and critical bug fixes for five years" (i.e., to April 2031). Direct 24.04→26.04 upgrades are only enabled at the 26.04.1 point release (scheduled August 6, 2026). 24.04 LTS "Noble Numbat" remains fully supported and is the safer, more battle-tested choice for an eval box. [assumption] This guide targets Ubuntu Server 24.04 LTS as the primary, with 26.04 notes where they differ.
-- **Mender Server (Open Source):** latest is **v4.1.2** (released 2026-07-09). The official docs pin `v4.1.0` in their clone command (verbatim on docs.mender.io: `git clone -b v4.1.0 https://github.com/mendersoftware/mender-server.git mender-server` … `export MENDER_IMAGE_TAG=v4.1.0`); v4.1.2 is two patch releases newer and drop-in compatible.
-- **Mender Client:** the `mender-client4` Debian meta-package ships the 4.x/5.x client generation; latest confirmed released is **5.0.3** (components `mender-auth`, `mender-update` — corroborated on Mender Hub, where a user reports "mender-client4 which had the mender-update component, mender-update --version 5.0.3"). The package name is `mender-client4` even though it installs client 5.x — the "4" denotes the post-4.0 split architecture.
-- **[2025-11] APT repo relocation gotcha:** the device APT repo moved from `downloads.mender.io/repos/debian` to `downloads.mender.io/repos/device-components`. The old path returns HTTP 403. Use the new path.
+## Before you start
 
-**Architecture decision (why Tailscale cert on the host):** Run `tailscale cert` on the *host* for the host's own MagicDNS name (e.g. `mender-host.tailXXXX.ts.net`), mount that cert into Traefik, set `MENDER_HOSTNAME` to the same name, and point the board's `ServerURL` at `https://mender-host.tailXXXX.ts.net`. Because the cert is a genuine Let's Encrypt cert issued through Tailscale, the board validates it against the system CA bundle with **no** custom `ServerCertificate` needed on the client — this is much cleaner than the old self-signed `keys-generated/cert.crt` provisioning flow.
+- A lab PC with Ubuntu 24.04 LTS and at least 16 GiB RAM (the documented minimum of the compose stack).
+- A Tailscale account with an identity-provider login. The free Personal plan is enough. Since Tailscale's April 2026 pricing update it allows six users and has no device limit.
+- A board with a network uplink ([2-04b-board-network-wifi](2-04b-board-network-wifi.md) or Ethernet) and the board services from REPLICATION step 5.
 
----
+**Names used in this guide.** Replace them with yours:
 
-## Details
+- Lab PC (Mender host) MagicDNS name: `mender-host.tailXXXX.ts.net`. Your tailnet name is on the DNS page of the Tailscale admin console.
+- Board: `board-01`. Its Tailscale name must be `coredla` (see section 2.1).
+- Board interfaces: `eth0` (onboard), `wlx<mac>` (USB Wi-Fi dongle, once its driver is up) and `tailscale0`. There is no `wlan0`.
+- Commands need `sudo` or root where shown. Both machines may be amd64 or arm64.
 
-Assumptions and conventions used throughout:
+## Design choice: the Tailscale certificate on the host
 
-- [assumption] Host MagicDNS name: `mender-host.tailXXXX.ts.net`; board name: `board-01`. Substitute your real tailnet name (find it on the DNS page of the admin console).
-- **Tailscale plan:** the free **Personal plan is sufficient.** Note that under Tailscale's "pricing v4" update (official blog, April 8, 2026) the Personal plan now "supports up to six users—the same limit Personal Plus had" and removed the device cap entirely ("no limit on the number of user-owned devices"). (The older "3 users / 100 devices" figure is pre-April-2026.) You need a Tailscale account with an identity-provider login.
-- Commands assume `sudo`/root where noted. Both machines are amd64 or arm64.
-- **board-01 network interfaces (confirmed 2026-07):** `eth0` (onboard, always present) + `wlx<mac>` (USB WiFi dongle, AIC8800D80 chipset — up only after driver + mode-switch, see §4.1) + `tailscale0` (once Tailscale is up). No `wlan0` — the dongle's interface keeps its `wlx`-prefixed MAC-derived name because the driver's udev rename rule only targets a different USB ID (CUDY WU900), not this dongle's `a69c:8d80`.
+Run `tailscale cert` on the lab PC for its own MagicDNS name. Mount that certificate into Traefik, set `MENDER_HOSTNAME` to the same name, and point the board's `ServerURL` at `https://mender-host.tailXXXX.ts.net`. The certificate is a genuine Let's Encrypt certificate, so the board checks it against the system CA bundle. The client needs no custom `ServerCertificate`, and you skip the old self-signed `keys-generated/cert.crt` flow.
 
----
+## What differs from older Mender documentation
 
-## PART 1 — HOST / SERVER SETUP (Ubuntu machine)
+Versions as checked in July 2026. Check `docs.mender.io` before a fresh build.
+
+- **Server:** the repository is now `github.com/mendersoftware/mender-server`. The latest release was **v4.1.2** (2026-07-09). The official docs pin `v4.1.0` (`git clone -b v4.1.0 https://github.com/mendersoftware/mender-server.git mender-server` … `export MENDER_IMAGE_TAG=v4.1.0`). v4.1.2 is two patch releases newer and a drop-in replacement.
+- **Gateway:** v4 uses **Traefik**, not the old nginx `mender-api-gateway`. The old `ALLOWED_HOSTS` variable and the `docker.mender.io` certificate mounts no longer apply.
+- **Custom domain:** the v4 compose stack has no single "domain plus certificate" variable. Set `MENDER_HOSTNAME` and put your certificate in `compose/certs/`.
+- **Client:** the package is `mender-client4`, with the systemd services `mender-authd` and `mender-updated` (not `mender-client`). It installs client 5.x: the newest we confirmed was **5.0.3**. The "4" names the architecture generation after 4.0, not the version.
+- **APT repository:** since late 2025 the device repository is `downloads.mender.io/repos/device-components`. The old `downloads.mender.io/repos/debian` path returns HTTP 403.
+- **Ubuntu:** 26.04 LTS "Resolute Raccoon" came out on 2026-04-23, with five years of security updates (to April 2031). Direct upgrades from 24.04 open only at the 26.04.1 point release (scheduled for 2026-08-06). This guide targets Ubuntu Server 24.04 LTS and notes where 26.04 differs.
+- **Failover:** Tailscale does not switch between physical uplinks. NetworkManager route metrics do that on the board (Part 4). Tailscale then re-establishes its tunnel (direct, or through a DERP relay) over whichever uplink wins.
+
+## Part 1: server setup (lab PC)
 
 ### 1.1 Prerequisites: Docker Engine + Compose plugin, resources
 
@@ -249,7 +260,7 @@ Tailscale itself needs only **outbound 443** to the coordination/DERP servers an
 
 ---
 
-## PART 2 — CLIENT / BOARD SETUP (Ubuntu board)
+## Part 2: client setup (board)
 
 ### 2.1 Install Tailscale, pre-auth key, boot persistence
 
@@ -277,8 +288,8 @@ Verify:
 
 ```bash
 tailscale status         # should list coredla and mender-host with 100.x addresses
-# The Tailscale name must be `coredla` (backend/config.py BOARD_SSH defaults to terasic@coredla); board-01 is only the physical label.
-# If another machine named `coredla` already exists in the admin console (e.g. a second board you keep) the new node becomes `coredla-1`: use BOARD_SSH=terasic@coredla-1 for that board.
+# The Tailscale name must be `coredla` (BOARD_SSH in lab.env defaults to terasic@coredla); board-01 is only the physical label.
+# If another machine named `coredla` already exists in the admin console (e.g. a second board you keep) the new node becomes `coredla-1`: set BOARD_SSH=terasic@coredla-1 (and BOARD_STREAM_URL) in lab.env for that board.
 tailscale ip -4
 ```
 
@@ -430,13 +441,13 @@ journalctl -u mender-authd -f
 
 > Note: identity is read by **`mender-authd`**, not `mender-updated` — restarting the wrong daemon (or a nonexistent `mender-client.service`) does nothing. `systemctl list-units --type=service | grep -i mender` shows the real unit names on 4.x/5.x (`mender-authd`, `mender-updated`).
 >
-> Why this fix also protects the WiFi path (§4.1): the `wlx<mac>`-named dongle interface's MAC is a real, stable hardware MAC (unlike `eth0`'s randomized one on this board), so it was never the source of the re-pending bug — but it's worth confirming your identity script isn't accidentally keyed off whichever interface happens to be up first if you ever add a third uplink. Keying off `/etc/machine-id` (interface-independent) sidesteps that class of bug entirely.
+> Why this fix also protects the WiFi path (2-04b): the `wlx<mac>`-named dongle interface's MAC is a real, stable hardware MAC (unlike `eth0`'s randomized one on this board), so it was never the source of the re-pending bug — but it's worth confirming your identity script isn't accidentally keyed off whichever interface happens to be up first if you ever add a third uplink. Keying off `/etc/machine-id` (interface-independent) sidesteps that class of bug entirely.
 
 After this, reboot and confirm in the UI the board keeps its **same** device ID and stays Accepted — no new pending row. Reject/decommission any stale duplicate device records accumulated from prior reboots. This edit lives on the running rootfs only; if the board image is rebuilt/reflashed, bake the same identity-script change into the image (meta-layer/rootfs overlay) so it isn't lost.
 
 ---
 
-## PART 3 — END-TO-END VERIFICATION CHECKLIST
+## Part 3: end-to-end checks
 
 Run these in order; each isolates one layer.
 
@@ -476,34 +487,24 @@ In the UI the device shows **accepted** and its **inventory** tab populates (hos
 
 **3b. Identity stability across reboot:** reboot the board, then repeat the identity check — confirm the device stays the same accepted record instead of re-appearing pending (see §2.6 if it doesn't).
 
-**3c. WiFi uplink smoke test (§4.1) — do not skip, and verify the DATA PATH not just the link:** with Ethernet unplugged (or `nmcli con down "Wired connection 1"`), confirm the dongle is in WiFi mode (`ip -br link show | grep wlx` shows the interface; `nmcli -t -f DEVICE,STATE dev` shows it `connected`), then repeat checks 1–3 above over WiFi only. **Critical:** do not trust `connected`+valid-IP alone — check the receive path with `ping -I wlx<mac> <gateway-ip>` and `ip neigh show <gateway-ip> dev wlx<mac>` (expect 0% loss and `REACHABLE`). On board-01 an earlier run of this test failed and went offline ~6 min (§4.2); that was the driver RX buffer-pool leak, since fixed (§4.4). A dead RX path shows `FAILED`/`Destination Host Unreachable` and looks exactly like AP L2 isolation — if you see that on the patched driver, check `sudo dmesg | grep rxbuff` and §4.4 before blaming the AP.
+**3c. WiFi uplink smoke test (2-04b) — do not skip, and verify the DATA PATH not just the link:** with Ethernet unplugged (or `nmcli con down "Wired connection 1"`), confirm the dongle is in WiFi mode (`ip -br link show | grep wlx` shows the interface; `nmcli -t -f DEVICE,STATE dev` shows it `connected`), then repeat checks 1–3 above over WiFi only. **Critical:** do not trust `connected`+valid-IP alone — check the receive path with `ping -I wlx<mac> <gateway-ip>` and `ip neigh show <gateway-ip> dev wlx<mac>` (expect 0% loss and `REACHABLE`). On board-01 an earlier run of this test failed and went offline ~6 min (section 4.3); that was the driver RX buffer-pool leak, since fixed (section 4.2). A dead RX path shows `FAILED`/`Destination Host Unreachable` and looks exactly like AP L2 isolation — if you see that on the patched driver, check `sudo dmesg | grep rxbuff` and section 4.2 before blaming the AP.
 
 **4. Deployment smoke test (optional but recommended):** upload/deploy a trivial application (e.g. a `deb` or docker-compose update-module artifact) to confirm the **download** step works — this is what catches a missing `DEPLOYMENTS_PRESIGN_URL_HOSTNAME` override (auth/inventory can be green while downloads 404 on `docker.mender.io`).
 
 ---
 
-## PART 4 — WAN FAILOVER RESILIENCE (board side)
+## Part 4: Wi-Fi as a fallback uplink (optional, board)
 
 Tailscale rides on top of whatever default route exists; it does **not** choose or fail over your physical uplink. Give the board deterministic uplink preference with **route metrics** (lower metric = higher priority): Ethernet best, WiFi next, cellular/hotspot last.
 
 > **Board gotcha (de25-nano, confirmed 2026-07):** this guide originally assumed **netplan**, but the de25-nano's Ubuntu image has no `/etc/netplan/` and no `netplan` binary at all — `sudo netplan try` fails with `netplan: command not found`. Networking on this board is managed by **NetworkManager** (`systemctl is-active NetworkManager` → `active`; `systemd-networkd` → `inactive`). Use `nmcli`, not netplan, on this board.
 
-### 4.1 WiFi uplink now live: AIC8800D80 USB dongle (board-01, confirmed 2026-07)
+### 4.1 Wi-Fi uplink and route metrics
 
-Earlier revisions of this guide noted board-01 had no `wlan0`/WiFi interface until a dongle was attached. That dongle is now bring-up'd and working — this section replaces that placeholder.
+Bring up the dongle first with [2-04b-board-network-wifi](2-04b-board-network-wifi.md). Two facts from that guide matter here:
 
-**Hardware/driver summary:**
-
-- Dongle chipset: **AIC8800D80** (USB VID `a69c`, PID `5723` in its default fake-CD-ROM boot mode, SCSI model string `AIC flash`). No mainline Linux driver exists — this required an out-of-tree build.
-- **Mode switch (required every power cycle):** the dongle enumerates as USB mass storage on plug-in and must be kicked into WiFi mode with `sudo usb_modeswitch -v a69c -p 5723 -KQ`, which flips it to `a69c:8d80` ("AIC Wlan"). A generic `sg_raw` vendor-CDB trigger does **not** work on this PID variant (that trick is specific to a different bootloader PID, `1111:1111`) — confirmed by direct testing, not just docs.
-- **Driver source:** built from `github.com/Xanderful/aic8800d80` (a fork of `goecho/aic8800_linux_drvier`, patched for kernel 6.15+ compatibility). Cross-compiled on the workstation against the board's exact kernel source tree (kept at `/home/<user>/coredla_work/de25_nano_bringup/linux`, matching the board's running `uname -r` commit) using `aarch64-linux-gnu-gcc-13` — no need to ship a full kernel tree onto the board itself.
-- **Two local patches beyond upstream are required** (both must be applied on every rebuild):
-  - **(a) Build patch — `rwnx_radar.c`:** guards an extra `link_id` parameter to `cfg80211_cac_event()` behind a `LINUX_VERSION_CODE >= 6.15.0` check, but this board's 6.12.11 kernel tree already carries the newer function signature (the vendor SoC tree backported that wireless-core change ahead of its version tag). The guard misfires and the build fails with "too few arguments" unless forced on (`#if 1`, both occurrences). Re-check this if the board's kernel is ever rebuilt/updated — it's about actual header content, not the reported kernel version string.
-  - **(b) Functional patch — RX buffer-pool leak (`aicwf_txrxif.c`, REQUIRED for a working data path):** without this the WiFi associates and gets DHCP but the data path goes dead ~72s later — this was the real cause of every "connects then goes silent" symptom (full root-cause in §4.4). In `aicwf_process_rxframes()`, the `aicwf_usb_rx_aggr` + `CONFIG_PREALLOC_RX_SKB` branch bails on a routine `if (pkt_len > 1600)` with `return -EBADE`, which aborts the whole rxq drain while the URB-completion path keeps allocating fresh pool buffers — exhausting the fixed 1000-buffer prealloc pool in ~72s (`rxbuff list is empty` / `failed to alloc rxbuff` flood in dmesg, `rx_packets` frozen). **Fix:** change that `return -EBADE;` to `break;` (drop the rest of the corrupt aggregated buffer; the existing end-of-loop `aicwf_prealloc_rxbuff_free()` returns the buffer to the pool and the outer loop keeps draining). Keep `CONFIG_PREALLOC_RX_SKB=y` — do **not** try to fix this by disabling prealloc (see §4.4 for why that's a dead end).
-- **Persistence across reboot/replug:** the dongle resets to mass-storage mode on every power loss, so the mode switch above must be re-triggered automatically. Installed `/etc/udev/rules.d/aic.rules` (from the driver repo's `tools/aic.rules`), matching `KERNEL=="sd*", idVendor=="a69c", idProduct=="5723"` and running `eject /dev/%k` — `eject` re-triggers the same SCSI-level mode switch. Requires the `eject` package (not installed by default on this image). No `modules-load.d` entry needed: once the `.ko` is `depmod`'d, the WiFi PID's modalias auto-loads the driver normally.
-- **Interface name:** comes up as `wlx<mac>` (e.g. `wlx6c1ff78b5bf8`) — **not** `wlan0`. The driver repo's udev rename rule only targets the CUDY WU900's `368b:8d81` ID, not this dongle's `a69c:8d80`, so it keeps the kernel-default MAC-derived name. Use the actual `wlx...` name (check with `ip -br link show`) in every `nmcli`/route command below — don't assume `wlan0`.
-
-> **Practical implication for failover:** because the mode switch happens via udev on device (re-)enumeration, there's a short window after power-on or dongle replug where the interface doesn't exist yet — WiFi is not "instant-on" the way Ethernet is. This is exactly the kind of transient the retry/backoff config in §2.3 (`RetryPollIntervalSeconds`/`RetryPollCount`) is meant to ride out; it isn't a new failure mode, just confirmation the existing config choice matters in practice on this hardware.
+- **The interface is `wlx<mac>`** (for example `wlx6c1ff78b5bf8`), not `wlan0`. The driver's udev rename rule targets only the CUDY WU900 (`368b:8d81`), not this dongle (`a69c:8d80`). Check the name with `ip -br link show` and use it in every command below.
+- **The interface appears late.** The dongle starts as USB mass storage after every power loss, and a udev rule switches it to Wi-Fi mode when it enumerates. For a short time after power-on or a replug, the interface does not exist yet. The retry settings in section 2.3 (`RetryPollIntervalSeconds`, `RetryPollCount`) cover that gap.
 
 **Set the metric on the existing wired connection:**
 
@@ -547,129 +548,17 @@ ip route
 #  default via <gw> dev wlx<mac> metric 200
 ```
 
-When the primary drops **and the fallback uplink actually has a working path to the internet**, the kernel falls back to the next-lowest metric automatically; Tailscale re-establishes over the new path (briefly via DERP, then upgrading to direct if possible), and because the Mender `ServerURL` is a stable MagicDNS name, the client's retry loop (§2.3) transparently rides through the switch. That qualifier is not hypothetical — see §4.2, a real failure of exactly this assumption caught on board-01.
+When the primary drops **and the fallback uplink actually has a working path to the internet**, the kernel falls back to the next-lowest metric automatically; Tailscale re-establishes over the new path (briefly via DERP, then upgrading to direct if possible), and because the Mender `ServerURL` is a stable MagicDNS name, the client's retry loop (§2.3) rides through the switch. Section 4.3 shows how a dead Wi-Fi data path broke that assumption on board-01.
 
-> Notes/caveats: (1) `nmcli con mod ... ipv4.route-metric` works for both DHCP and static NetworkManager profiles — no separate syntax needed for static IPs (unlike the netplan case). (2) Pure metric-based failover switches on *link* loss, not on "internet is up but this uplink is black-holing." For true dead-gateway detection you'd add `keepalived` or a health-check script that adjusts metrics — **this is not optional out-of-scope polish, it's the actual gap that bit board-01, see §4.2.** (3) Metrics give preference, not load-balancing. (4) If a future board/image in this family *does* ship netplan (e.g. a stock Ubuntu Server 24.04 install rather than the vendor de25-nano image), the original netplan approach applies instead — check `dpkg -l | grep -iE 'networkd|network-manager|netplan'` and `systemctl is-active systemd-networkd NetworkManager` first to pick the right tool before assuming either. (5) **The dongle's driver/mode-switch setup (§4.1) is a per-board, per-image concern** — if board-01's rootfs is rebuilt or reflashed, the udev rule, the built `.ko`, and its `depmod` registration all need to be re-baked in (or the driver rebuilt against the new kernel tree), or the dongle silently reverts to appearing as a USB mass-storage device with no WiFi interface at all.
+> Notes/caveats: (1) `nmcli con mod ... ipv4.route-metric` works for both DHCP and static NetworkManager profiles — no separate syntax needed for static IPs (unlike the netplan case). (2) Pure metric-based failover switches on *link* loss, not on "internet is up but this uplink is black-holing." For dead-gateway detection, add `keepalived` or a health-check script that adjusts the metrics. Section 4.3 shows why this matters. (3) Metrics give preference, not load-balancing. (4) If a future board/image in this family *does* ship netplan (e.g. a stock Ubuntu Server 24.04 install rather than the vendor de25-nano image), the original netplan approach applies instead — check `dpkg -l | grep -iE 'networkd|network-manager|netplan'` and `systemctl is-active systemd-networkd NetworkManager` first to pick the right tool before assuming either. (5) **The dongle's driver/mode-switch setup (2-04b) is a per-board, per-image concern** — if board-01's rootfs is rebuilt or reflashed, the udev rule, the built `.ko`, and its `depmod` registration all need to be re-baked in (or the driver rebuilt against the new kernel tree), or the dongle silently reverts to appearing as a USB mass-storage device with no WiFi interface at all.
 
-### 4.2 CRITICAL — metrics configured correctly but WiFi failover confirmed broken on board-01 (tested 2026-07-23)
+### 4.2 Check the Wi-Fi data path and recover the dongle
 
-> **⚠️ SUPERSEDED 2026-07-24 — the root cause diagnosed in this section was WRONG. See §4.4 for the real cause and the fix.** The gateway-`FAILED`/`Destination Host Unreachable` symptom recorded below is real, but it was **not** AP client-isolation/VLAN. It was the driver's RX buffer-pool leak: the data path (RX) goes dead ~72s after association, so the board sends ARP requests but never *receives* the replies — which looks identical to "the AP isn't bridging us." Once the RX leak is fixed (§4.1 patch (b) / §4.4), the same `pinkdolphin1` network reaches gateway `192.168.68.1` fine over WiFi (`ping -I wlx<mac> <gw>` 0% loss, `ip neigh` → `REACHABLE`). The AP was never the problem. The forensic record below is kept intact because the *test method* (pull Ethernet, check `ip neigh` on the WiFi dev) is still the correct way to validate, and because it shows how a dead-RX data path masquerades as an L2 isolation problem.
+A Wi-Fi link can show `connected` with a DHCP address while it receives nothing. Always check the data path, as in step 5 below, not only the link state.
 
-**Do not consider §4.1's config sufficient. It was applied exactly as documented and then live-tested by pulling Ethernet, and the board went dark for ~6 minutes.** This is the actual test, not a hypothetical — recording it in full because it invalidates the "transparently rides through the switch" claim above for this specific network.
+The dongle firmware sometimes wedges at init. Every probe then fails with `-110 err_lmac_reqs`, and no `wlx` interface appears. A warm `sudo reboot` does not clear it, and neither does a software USB re-enumeration (`echo 0/1 > /sys/bus/usb/devices/1-1/authorized`, driver `unbind`/`bind`). Only a physical VBUS cut clears it: unplug and replug the dongle, or power the board off. The board has no `uhubctl`, and the port has no software VBUS control. So Wi-Fi cannot yet recover from a wedge without someone at the board. A powered USB hub with per-port switching and `uhubctl` would close this gap. We have not tried it.
 
-**What was done:** `ipv4.route-metric` set to 100 (eth0, "Wired connection 1") and 200 (`wlx6c1ff78b5bf8`, connection `pinkdolphin1`), confirmed via `nmcli -g ipv4.route-metric con show` and `ip route` showing both default routes with the correct priority — exactly matching §4.1's commands. Then `sudo nmcli con down "Wired connection 1"` was run to simulate a physical Ethernet loss.
-
-**What happened:** the board dropped off Tailscale entirely (`tailscale status` → `offline`) for ~6 minutes. `journalctl -u tailscaled` during the outage showed continuous DERP/bootstrap-DNS failures (`network is unreachable`, `no route to host`) on *every* region tried, over both IPv4 and IPv6 — i.e. genuinely no working path out, not just a slow reconnect. The board only came back when `eth0` itself reactivated on its own (NetworkManager's autoconnect retried the DHCP transaction and got a fresh lease ~5m53s later — confirmed via `dhcp6 (eth0): state changed new lease` in the NetworkManager journal). WiFi never carried the traffic, despite `wlx6c1ff78b5bf8` showing `connected` with a valid DHCP-assigned IP (`192.168.68.55/22`) and an installed default route the entire time.
-
-**Root cause, confirmed by direct testing:**
-
-```bash
-ip neigh show 192.168.68.1
-# 192.168.68.1 dev wlx6c1ff78b5bf8  FAILED
-# 192.168.68.1 dev eth0 lladdr <MAC> REACHABLE
-```
-
-ARP resolution for the gateway **fails over the WiFi interface** and **succeeds over Ethernet**, even though both interfaces are configured on the same `192.168.68.0/22` subnet with the same gateway address. `curl --interface wlx6c1ff78b5bf8` and `ping -I wlx6c1ff78b5bf8` to `1.1.1.1` both confirmed `Destination Host Unreachable` while connected. In other words: the `pinkdolphin1` WiFi network hands out an IP in the same subnet as the wired LAN, but does **not** actually bridge to the same gateway at layer 2 — most likely AP client isolation, or the WiFi and wired ports are on separate switch/VLAN segments behind the router despite sharing one DHCP pool. This is a property of the router/AP, not of the board, the driver, or the `nmcli` config — §4.1's driver bring-up and the metric configuration are both correct and were not the problem.
-
-**Why metrics alone couldn't have caught this:** route metrics only express *preference*; the kernel installs the WiFi default route and considers it valid because DHCP succeeded on that interface. Nothing in a plain `ip route` failover checks whether the next hop is actually reachable — that's exactly the "link is up but black-holing" gap flagged as caveat (2) above, and it is not theoretical here.
-
-**Required fix before this network can be trusted for failover (not yet implemented — flagging for next session):** either (a) get the WiFi AP's client-isolation/VLAN setting fixed so `pinkdolphin1` clients can actually reach `192.168.68.1`, or (b) add a dead-gateway health check that demotes the WiFi route (or removes it) when ARP/ping to the gateway fails, e.g. a small systemd timer running `ip neigh show <gw> dev wlx<mac> | grep -q REACHABLE || nmcli con mod pinkdolphin1 ipv4.route-metric 900`. Until one of these is done, **do not rely on this board's WiFi as a real failover path** — it will silently hold a dead default route exactly like it did in this test.
-
-**State left after this test:** both interfaces are back to normal (`eth0` and `wlx6c1ff78b5bf8` both `connected`, metrics 100/200 as configured, `ip route` showing both default routes). No further changes made — the board is in the same state §4.1's steps produce, which is precisely why the follow-up fix above is still needed.
-
-### 4.3 FINAL VERDICT (2026-07-23, extended follow-up) — WiFi is not usable for failover on board-01 as of this session, for two independent, stacked reasons
-
-> **⚠️ SUPERSEDED 2026-07-24 — both "stacked reasons" below are now resolved or reclassified; see §4.4.** Short version: (1) the AP-side gateway-unreachable blocker was a **misdiagnosis** — it was the same RX buffer-pool leak, not Deco isolation (proven: a laptop on `pinkdolphin1` reaches its gateway fine, and the board itself does too once patched). (2) The driver's `rxbuff` exhaustion — the one concrete, reproducible failure that actually killed the data path — is now **root-caused and fixed** (§4.1 patch (b) / §4.4), validated with a 110s ping + a 4000-packet flood at 0% loss and the pool never exhausting. The *only* driver issue still genuinely open is the intermittent `-110 err_lmac_reqs` init wedge on reconnect (§4.4), which affects re-association robustness, not steady-state throughput. The `attempt 1/2` writeups below are kept because they correctly rule out ARP-offload and document the scan-instability that blocked the control test — both still true, just no longer the whole story.
-
-A full follow-up session chased §4.2's finding further, including a real code fix attempt and a control test. Neither closed the gap — recording both in full so the next session doesn't repeat them.
-
-**Attempt 1 — ruled out driver ARP-offload as the cause.** `journalctl`/dmesg showed a `MM_SET_ARPOFFLOAD_REQ` firmware command timing out ~4s after a successful association, which looked like a plausible cause for the permanently-`INCOMPLETE`/`FAILED` gateway ARP. Traced it to `drivers/aic8800/aic8800_fdrv/Makefile:63` (`CONFIG_ARP_OFFLOAD = y`, hardcoded), rebuilt the driver with `make CONFIG_ARP_OFFLOAD=n` (command-line override wins over the in-Makefile default — confirmed via `nm` on the resulting `.ko` showing zero `arpoffload` symbols), cross-compiled against the board's kernel tree, deployed it (original backed up on-board at `.../aic8800/aic8800_fdrv.ko.bak-arpoffload`), reloaded, re-associated to `pinkdolphin1` — **`ping -I wlx<mac> 192.168.68.1` still gave `Destination Host Unreachable`, identical to before.** ARP offload was a red herring; the gateway-unreachable problem is unaffected by it. The no-ARP-offload build is still installed (harmless, arguably removes one instability source) but did not fix anything.
-
-**Attempt 2 — control test with a personal hotspot to isolate Deco vs. board.** Plan: join the dongle to a phone hotspot instead of `pinkdolphin1` and check if the *same* gateway-unreachable pattern reproduces (would indict the board/driver) or not (would confirm it's Deco-specific). **Never completed** — the driver's own instability blocked the test itself: a `dev wifi rescan` mid-session hit the same `rxbuff` exhaustion bug from §4.1 (`failed to alloc rxbuff`, `rxbuff list is empty`), after which every scan just aborted (`rwnx_cfg80211_scan is scanning, abort`) and the hotspot SSID (confirmed broadcasting, visible to a laptop at the same time) never appeared in scan results on the board.
-
-**Root-cause picture, revised:** there are **two separate, independent problems**, not one:
-
-1. **AP-side (Deco/`pinkdolphin1`): gateway `192.168.68.1` unreachable from WiFi clients** (§4.2). Not fixed. No visible AP-isolation toggle found in the Deco app for this network (it's the main/only network, not a guest SSID) — newer Deco/HomeShield firmware may auto-isolate unrecognized-vendor devices without an explicit user-facing toggle. Unconfirmed; the hotspot control test that would have isolated this cause never completed (see above). **Do not assume this is fixed without re-testing** — it was never actually proven to be Deco's fault in isolation, only strongly suspected.
-2. **Board/driver-side: the out-of-tree AIC8800D80 driver does not reliably survive repeated scan/connect/reload cycles**, independent of #1 and independent of any code change made this session. Confirmed failure modes, all reproduced multiple times across this session on **both** the stock driver and the no-ARP-offload rebuild:
-   - `cmd queue crashed` (firmware command queue fault, e.g. triggered by an `nmcli con up` scan request)
-   - `failed to alloc rxbuff` / `rxbuff list is empty` (RX buffer pool exhaustion, seen both on cold boot and mid-session after a rescan)
-   - `MM_SET_STACK_START_REQ` timeout / `aicwf_usb_probe` `errno -110` on `rmmod`/`modprobe` reload (probe fails outright — this exact signature occurred on the *very first* reload attempt this session, before any source changes, so it predates and is unrelated to both the old DFS/`cfg80211_cac_event` kernel-signature patch and the new ARP-offload removal)
-   - Scans intermittently missing an SSID that was visible seconds/minutes earlier from the same physical location, with no interface-level error reported
-
-   **Only physical unplug/replug of the USB dongle reliably recovered from these** (full USB re-enumeration + fresh firmware load); `rmmod`/`modprobe` reload alone succeeded roughly half the time and left the interface in a broken state (`errno -110`, no `wlx*` interface at all) the rest.
-
-**Practical conclusion:** even if AP isolation on the Deco side gets fixed, this dongle/driver combination cannot currently be trusted to hold a stable WiFi connection unattended (no physical access to power-cycle it on failure) — which defeats the entire purpose of it as a failover uplink. **Do not mark this workstream done based on a Deco config fix alone.** Before relying on this for real failover, either: get sustained multi-hour stability testing on the current driver build first, find/build a less flaky driver revision, or use different WiFi hardware.
-
-**Manual bring-up recipe (for now, while WiFi is not yet automatic/reliable):**
-
-```bash
-# 1. check interface exists
-ip -br link show | grep wlx
-
-# 2a. if missing, or nmcli shows disconnected/failed repeatedly: reload driver (works ~50% of the time)
-sudo rmmod aic8800_fdrv
-sleep 2
-sudo modprobe aic8800_fdrv
-sleep 5
-ip -br link show | grep wlx
-
-# 2b. if 2a doesn't produce an interface, or dmesg shows "is scanning, abort" repeating:
-#     physically unplug/replug the dongle instead — most reliable reset found so far,
-#     though even this is not 100% (needed 2-3 attempts in this session on occasion).
-
-# 3. explicit rescan before connecting — con up without one often races the first scan and fails
-#    with "The Wi-Fi network could not be found" even when the AP is in range
-sudo nmcli dev wifi rescan ifname wlx6c1ff78b5bf8
-sleep 5
-nmcli -f SSID,SIGNAL dev wifi list ifname wlx6c1ff78b5bf8 | grep pinkdolphin1   # confirm visible first
-
-# 4. bring up the connection
-sudo nmcli con up pinkdolphin1
-
-# 5. verify (note: even a successful connect here does NOT mean working internet — see §4.2)
-nmcli -t -f DEVICE,STATE,CONNECTION dev
-ip -4 addr show wlx6c1ff78b5bf8
-```
-
-### 4.4 RESOLVED (2026-07-24) — root cause of the WiFi "connects then goes silent" was an RX buffer-pool leak; fixed and validated
-
-This closes out §4.2 and §4.3. The single behaviour behind all of it — associate + DHCP succeed, then the data path goes dead within ~72s while the link still shows "connected" — was **not** AP isolation and **not** power-save. It was a bug in the out-of-tree driver's RX path.
-
-**Root cause.** The driver is built with `CONFIG_PREALLOC_RX_SKB=y` (forced by `export CONFIG_PREALLOC_RX_SKB = y` in `drivers/aic8800/Makefile:9`, which overrides the `?= n` default in the sub-Makefiles). That gives a fixed preallocated RX pool of **1000 buffers × ~20 KB** (`aic_load_fw/aicwf_rx_prealloc.c`). In `aicwf_process_rxframes()` (`aic8800_fdrv/aicwf_txrxif.c`, the `aicwf_usb_rx_aggr` + `#ifdef CONFIG_PREALLOC_RX_SKB` branch), a routine `if (pkt_len > 1600) { …; return -EBADE; }` **aborts the entire rxq drain** on a condition that occurs constantly under real traffic (it fired 358× in a 110-second test). Meanwhile the USB RX-completion path keeps allocating a fresh pool buffer for every resubmitted URB. Buffers therefore drain from the pool faster than the early-returning drain loop frees them; the pool hits zero in ~72s and RX is then permanently dead — dmesg floods `aicwf_prealloc_rxbuff_alloc … rxbuff list is empty` / `failed to alloc rxbuff` / `sub rx fail`, `rx_packets` freezes, TX and the association stay up. Because only *receive* dies, gateway ARP shows `FAILED` and every ping is `Destination Host Unreachable` — which is exactly why §4.2 mistook it for AP-side L2 isolation.
-
-**The fix** (see §4.1 patch (b)): change that `return -EBADE;` to `break;`. Breaking the inner subframe loop lets the existing end-of-loop `aicwf_prealloc_rxbuff_free()` return the buffer to the pool and lets the outer loop continue draining the rest of rxq. Net effect: corrupt/oversized aggregated subframes are dropped (TCP retransmits) instead of taking down the whole receive path. The `pkt_len > 1600` line is now logged as `drop rest of buffer`.
-
-```c
-/* aic8800_fdrv/aicwf_txrxif.c, in aicwf_process_rxframes(), USB rx_aggr + PREALLOC branch */
-                if (pkt_len > 1600) {
-                    AICWFDBG(LOGERROR, "%s pkt_len > 1600, drop rest of buffer\r\n", __func__);
-                    break;          /* was: aicwf_prealloc_rxbuff_free(...); atomic_dec(...); return -EBADE; */
-                }
-```
-
-**Dead end — do NOT "fix" this by setting `CONFIG_PREALLOC_RX_SKB=n`.** The upstream default is `n` (dynamic `__dev_alloc_skb` per RX), but building that way makes firmware *init* fail on this dongle: `err_lmac_reqs` → `aicwf_rwnx_usb_platform_init err -110` → `probe … failed with error -110`, no `wlx` interface ever appears (reproduced deterministically). The vendor's non-prealloc `#else` RX path is bit-rotted for the 8800D80. Keep the pool; fix the drain. (Also ruled out this session: `ps_on=0` firmware power-save — no effect on the leak.)
-
-**Validation (2026-07-24, after a physical dongle power-cycle so init was clean).** With the patched `.ko` loaded, eth0 present but WiFi tested in isolation via `ping -I`:
-
-```bash
-# survives well past the old ~72s death point:
-ping -I wlx6c1ff78b5bf8 -c 110 -i 1 192.168.68.1
-#   -> 110 packets transmitted, 110 received, 0% packet loss
-ip neigh show 192.168.68.1 dev wlx6c1ff78b5bf8      # -> REACHABLE  (was FAILED)
-
-# heavy RX stress (this volume killed the old build in seconds):
-sudo ping -f -s 1472 -c 4000 -I wlx6c1ff78b5bf8 192.168.68.1
-#   -> 4000 packets transmitted, 4000 received, 0% packet loss
-
-# pool health throughout both tests:
-sudo dmesg | grep -c "rxbuff list is empty\|running out"   # -> 0  (was a continuous flood)
-```
-
-**Deployment state on board-01.** Patched `aic8800_fdrv.ko` + `aic_load_fw.ko` installed under `/lib/modules/$(uname -r)/kernel/drivers/net/wireless/aic8800/`; the stock (pre-fix) modules are backed up alongside as `*.ko.bak-prealloc-<timestamp>`. The driver source was re-cloned to a scratchpad from `github.com/Xanderful/aic8800d80` — **the patched source is not yet saved to a permanent tree**; if this needs to be rebuilt (kernel bump, reflash), re-apply patches (a) and (b) from a fresh clone.
-
-**Still open — the `-110 err_lmac_reqs` init wedge (separate bug, affects reconnect robustness only).** The dongle firmware occasionally wedges at init and then fails every probe with `-110`. This state survives a warm `sudo reboot` **and** software USB re-enumeration (`echo 0/1 > /sys/bus/usb/devices/1-1/authorized`, driver `unbind`/`bind`) — only a physical VBUS cut (unplug/replug, or a full board power-off) clears it. There is no `uhubctl` on the board and the port has no software VBUS control. Practical impact: steady-state WiFi throughput is now solid, but automatic *re-association after a firmware wedge* is not yet reliable without physical access. Closing this (a powered USB hub with per-port switching + `uhubctl`, or a driver-level firmware-reload path that works without VBUS cycling) is the remaining task before board-01's WiFi can be trusted as a fully unattended failover uplink.
-
-**Manual bring-up recipe (updated 2026-07-24 — supersedes §4.3's):**
+**Bring-up and check:**
 
 ```bash
 # 1. interface should exist on its own after boot (udev mode-switch + auto-load)
@@ -693,9 +582,22 @@ ip neigh show 192.168.68.1 dev wlx6c1ff78b5bf8   # expect REACHABLE, not FAILED
 sudo dmesg | grep -c "rxbuff list is empty"      # expect 0
 ```
 
----
+### 4.3 History: the first failover test (2026-07-23 and 24)
+
+We set the metrics as in section 4.1 (100 for `eth0`, 200 for the Wi-Fi connection), then ran `sudo nmcli con down "Wired connection 1"` to simulate an Ethernet loss. The board dropped off Tailscale for about 6 minutes. `tailscaled` logged `network is unreachable` and `no route to host` for every DERP region. The board came back only when `eth0` got a new DHCP lease on its own. Wi-Fi showed `connected`, with an address and a default route, the whole time. `ip neigh` showed the gateway `FAILED` on the Wi-Fi interface and `REACHABLE` on `eth0`.
+
+We first blamed client isolation on the access point. That was wrong. The cause was an RX buffer-pool leak in the out-of-tree driver: receive dies about 72 s after association, while transmit and the association stay up. A board that sends ARP requests but never receives the replies looks exactly like an isolated client. The fix is the "RX buffer-pool leak" patch in [2-04b-board-network-wifi](2-04b-board-network-wifi.md).
+
+Also ruled out on the way:
+
+- **ARP offload.** A `MM_SET_ARPOFFLOAD_REQ` timeout appeared about 4 s after association. A rebuild with `make CONFIG_ARP_OFFLOAD=n` changed nothing.
+- **`CONFIG_PREALLOC_RX_SKB=n`.** With it, firmware init fails with `-110`. Keep the preallocated pool and fix the drain instead.
+- **Firmware power save** (`ps_on=0`). No effect on the leak.
+
+With the patch, a 110 s `ping -I wlx<mac>` to the gateway lost 0 packets, and so did a 4000-packet flood (`ping -f -s 1472`). The buffer pool never ran out.
 
 ## Recommendations
+
 
 **Do this, in order:**
 
@@ -704,15 +606,15 @@ sudo dmesg | grep -c "rxbuff list is empty"      # expect 0
 3. **Pin Mender to a specific tag** (`v4.1.2`) rather than tracking a branch, so your eval is reproducible. Fall back to the docs' `v4.1.0` only if you hit an undocumented regression.
 4. **Use the cert-overwrite approach (Option A)** for TLS — fewer moving parts than editing `tls.yaml`. Automate the 90-day renewal now (don't defer it): a `systemd timer` that runs `tailscale cert`, copies into `compose/certs/`, and `docker compose restart traefik`.
 5. **Verify layer-by-layer** using Part 3 before deploying any artifact. If auth works but deployments fail, the culprit is almost always the `DEPLOYMENTS_PRESIGN_URL_HOSTNAME`/`DEPLOYMENTS_AWS_EXTERNAL_URI` overrides.
-6. **Now that WiFi is live (§4.1) and the RX-path bug is fixed (§4.4), test failover end-to-end.** Pull Ethernet on board-01 and run §3's checklist over WiFi only — confirm Tailscale and Mender both ride through the switch. **History:** the first failover test (2026-07-23, §4.2) failed and was misread as an AP L2-isolation problem; it was actually the driver RX buffer-pool leak (§4.4), now patched. With the fix, `ping -I wlx<mac> <gw>` holds 0% loss and `ip neigh` is `REACHABLE`. Always verify the **data path** (`ping -I <wifi-iface> <that-subnet's-gateway>` with `ip neigh` → `REACHABLE`), not just link/DHCP state — a dead RX path presents identically to a working link.
-7. **One driver issue remains before board-01's WiFi is fully unattended-ready: the `-110 err_lmac_reqs` init wedge on reconnect (§4.4).** Steady-state throughput is now solid (validated with a 4000-packet flood at 0% loss, pool never exhausting), so this is no longer a "don't trust the driver at all" situation — but the firmware occasionally wedges at init and only a physical VBUS cycle clears it (warm reboot and sysfs rebind don't). Close that (powered hub + `uhubctl`, or a working firmware-reload path) before relying on WiFi to *self-recover* from a wedge without physical access.
+6. **Test failover end to end.** Pull Ethernet and run the Part 3 checklist over Wi-Fi only. Confirm that Tailscale and Mender both ride through the switch. Check the data path (`ping -I <wifi-iface> <gateway>`, `ip neigh` → `REACHABLE`), not only the link (section 4.2).
+7. **Do not rely on Wi-Fi to recover by itself** until the `-110 err_lmac_reqs` init wedge is solved (section 4.2).
 
 **Thresholds that change the plan:**
 
 - **Moving beyond eval / to any production intent:** abandon docker-compose and move to the **Kubernetes/Helm** chart — Mender's README explicitly states the compose stack "is only meant for evaluation purposes," and the Helm chart *does* have first-class `MENDER_SERVER_URL`/ingress+cert-manager TLS. Production K8s needs only ~4 GB RAM / 4 vCPU / 10 GB PV per worker node. That's the point to switch.
 - **Host RAM < 16 GiB:** don't proceed; the compose stack's documented minimum is 16 GiB. Resize the VM first.
 - **Board on hard-NAT cellular that never goes direct:** if DERP latency hurts deployment throughput, stand up a **Tailscale subnet router / peer relay** on a well-connected node.
-- **Dongle needs re-setup** (kernel rebuilt, board reflashed, new/different dongle model): redo the mode-switch + rebuild the `.ko` against the current kernel tree (§4.1), and re-check the `cfg80211_cac_event` signature before assuming the same patch applies unchanged.
+- **Dongle needs re-setup** (kernel rebuilt, board reflashed, new/different dongle model): redo the mode-switch + rebuild the `.ko` against the current kernel tree (2-04b), and re-check the `cfg80211_cac_event` signature before assuming the same patch applies unchanged.
 
 ## Caveats
 
@@ -723,5 +625,5 @@ sudo dmesg | grep -c "rxbuff list is empty"      # expect 0
 - **Ubuntu 26.04 is very new** (April 2026). Package availability for `mender-client4` on `ubuntu/resolute` is confirmed in Mender's repo layout, but broader ecosystem maturity on 26.04 is still settling — another reason to prefer 24.04 for eval.
 - **Public CT ledger exposure:** enabling Tailscale HTTPS publishes your host's FQDN (`mender-host.tailXXXX.ts.net`) to the public Certificate Transparency log. Access is still gated by the tailnet; only the name is public. Use a randomized tailnet name if that matters.
 - **Client version naming is genuinely confusing:** the package is `mender-client4` but installs client **5.0.3**; the "4" refers to the post-4.0 split architecture generation, not the version number.
-- **WiFi dongle driver is out-of-tree and board/kernel-specific (§4.1).** It is not a mainline or DKMS-managed driver — a kernel rebuild or board reflash silently drops WiFi back to a non-functional mass-storage device unless the driver, udev rule, and mode-switch setup are re-applied. Treat it as part of the board image, not a one-time setup step.
-- **WiFi on board-01 — data path FIXED 2026-07-24 (§4.4), one reconnect-robustness item still open.** The two blockers recorded on 2026-07-23 (§4.2/§4.3) are resolved/reclassified: (1) the "AP gateway-unreachable" blocker was a misdiagnosis of the driver RX buffer-pool leak — not Deco isolation; (2) that RX leak is root-caused and patched (`return -EBADE` → `break` in `aicwf_process_rxframes`), validated at 0% loss over a 110s ping and a 4000-packet flood with the pool never exhausting. **Remaining open:** the intermittent `-110 err_lmac_reqs` firmware init wedge on reconnect, which only a physical VBUS cycle clears (warm reboot / sysfs rebind don't) — so unattended *self-recovery* from a wedge isn't guaranteed yet, though steady-state throughput is solid. The driver remains out-of-tree and board/kernel-specific (previous caveat still applies).
+- **WiFi dongle driver is out-of-tree and board/kernel-specific (2-04b).** It is not a mainline or DKMS-managed driver — a kernel rebuild or board reflash silently drops WiFi back to a non-functional mass-storage device unless the driver, udev rule, and mode-switch setup are re-applied. Treat it as part of the board image, not a one-time setup step.
+- **Wi-Fi on board-01:** the data path works with the RX patch. Only a physical VBUS cycle clears the `-110 err_lmac_reqs` init wedge, so unattended recovery is not guaranteed (section 4.2).

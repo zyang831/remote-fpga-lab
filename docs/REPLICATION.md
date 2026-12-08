@@ -81,7 +81,7 @@ Secrets do not go in `lab.env`. See [Secrets and local settings](#secrets-and-lo
    2. Package it with `2-remote-lab/05-ota-artifacts/build-model.sh <name>`. The package goes to `build/`.
 
    To train your own model, see [`2-remote-lab/03-training/README.md`](../2-remote-lab/03-training/README.md).
-5. **Board services.** Install the units and scripts from `2-remote-lab/04-board-services/` as [2-04-board-inference-services](guides/2-04-board-inference-services.md) and `2-remote-lab/04-board-services/board_setup.sh` describe:
+5. **Board services.** Build the three compiled files and run `board_setup.sh` on the board, as [`2-remote-lab/04-board-services/README.md`](../2-remote-lab/04-board-services/README.md) describes. It installs:
    - services `coredla-fpga`, `dla-server`, `dla-watchdog`
    - Mender update modules `coredla-model`, `coredla-runtime`, `fpga-reconfig`
    - `mender.conf`: set your server URL.

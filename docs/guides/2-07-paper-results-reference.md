@@ -1,4 +1,6 @@
-# Replication guide: quantitative results of the final paper
+# How each number in the paper was obtained
+
+This is a reference for the paper's quantitative results (E1 to E14). To run the measurement scripts, start from [REPLICATION.md](../REPLICATION.md#reproduce-the-measurements) and the [07-evidence README](../../2-remote-lab/07-evidence/README.md), which use D IDs.
 
 Paper: *A Self-Standing Remote FPGA Laboratory Using Over-the-Air Updates, with an Edge AI Case Study* (`DRAFT.md`).
 Written 2026-10-03 from the repository, the lab-backend repository, and the measurement notes. This guide says how each number in the paper was obtained and how an independent party can obtain a comparable one.
@@ -8,7 +10,7 @@ Written 2026-10-03 from the repository, the lab-backend repository, and the meas
 - **Goal: same method, not same numbers.** Times depend on the network link, SD card, host PC and board unit. A replication is valid if the procedure is the same, the conditions in Section 3 are met, and the result falls inside the acceptance band given for each experiment. The bands are deliberately wide.
 - Every experiment has: *claim* (what the paper says), *what is measured* (where the clock starts and stops), *procedure*, *acceptance*, *original evidence* (where our record lives), and *caveats*.
 - Section 16 lists what is **not** reproducible from the repository, and where our own record is only a summary. Read it before treating a number as raw data.
-- Paths are relative to `~/edge-ai-demo` (the "repo") unless prefixed `lab-backend/` (`~/mender/lab-backend`, its own git repository).
+- Paths are relative to the repository root. When this record was written, the backend was a separate repository, `lab-backend`. It is now `2-remote-lab/06-backend/`, and the paths below use that name. The measurement notes (`notes/`) are now in `2-remote-lab/07-evidence/` (scripts) and `2-remote-lab/07-evidence/data/` (summaries).
 
 ## 1. Result map
 
@@ -63,7 +65,7 @@ A replication on a different Agilex 5 board, or on any SoC-FPGA board with a Lin
 The repository does not contain (gitignored): `*.rbf`, `*.bin`, `*.mender`, `build/`, `2-remote-lab/03-training/data/`, `2-remote-lab/03-training/runs/`. To replicate you must:
 
 1. Obtain the CoreDLA reference design for the DE25-Nano and build `dla_small_sb20480.core.rbf` plus the overlay (`2-remote-lab/04-board-services/overlay_dla.dts`; `docs/archive/CAMERA_MIGRATION_PLAN.md` has the build notes), or use any working CoreDLA Agilex 5 design with a camera path.
-2. Supply **three student-style bitstreams**: fabric-only `.core.rbf` files for the board, each at least 1 MiB and starting with the 8 bytes `95 48 29 62 50 00 00 00`. We used `led-bouncing`, `led-johnson` and `ghrd` (artifact sizes 1,506,816 / 1,500,672 / 1,395,712 B). Any three valid designs of 0.8–1.5 MB will do. The device-tree overlay the lab applies with them is `lab-backend/assets/my_overlay.dtb` (source `2-remote-lab/04-board-services/overlay_ghrd.dts`).
+2. Supply **three student-style bitstreams**: fabric-only `.core.rbf` files for the board, each at least 1 MiB and starting with the 8 bytes `95 48 29 62 50 00 00 00`. We used `led-bouncing`, `led-johnson` and `ghrd` (artifact sizes 1,506,816 / 1,500,672 / 1,395,712 B). Any three valid designs of 0.8–1.5 MB will do. The device-tree overlay the lab applies with them was `lab-backend/assets/my_overlay.dtb`. Build it from `2-remote-lab/04-board-services/overlay_ghrd.dts` (see `2-remote-lab/05-ota-artifacts/README.md`).
 3. Train, export and compile the three catalog models (E7–E8) with `2-remote-lab/03-training/` (`2-remote-lab/03-training/README.md` gives the order: `get_fruit.py`, `prepare.py`, `train.py`, `export.py`, `compile.sh`, `2-remote-lab/05-ota-artifacts/build-model.sh`). Or substitute any three ResNet-18 classifiers exported with `2-remote-lab/03-training/export.py`.
 4. Install the board image with `2-remote-lab/04-board-services/board_setup.sh` and the modules (do not re-run it on a board that already has the dwc2 FIFO kernel; see `docs/archive/OTA_HARDENING_PLAN.md`, Rules).
 
@@ -93,13 +95,13 @@ Expected: model name, `active active`, the file `ready`, `operating`, and `mende
 
 **Procedure.**
 1. Put the three `.core.rbf` files in `demo/webui/1-bitstream/` as `led-bouncing`, `led-johnson`, `ghrd` (or edit the list in the script).
-2. `python3 Final_Paper/notes/measure_VI.py bit 20`
+2. `python3 2-remote-lab/07-evidence/measure_VI.py bit 20`
    The script joins the queue, acknowledges the session, and loops 20 times: pick the next file (round robin), POST it, poll, print `index file http-status result seconds`. It rejoins automatically if less than 120 s of the slot is left. It prints `n, min, mean, median, max` at the end.
 3. Keep the full console output.
 
 **Acceptance.** 20 of 20 `ok`. Min and max inside roughly 5–15 s on a direct link; mean within a few seconds of ours. The 5-s Mender poll interval alone adds up to 5 s, so a band of this width is expected. A run with a different `inventory_poll` or `update_poll_interval_seconds` in `/etc/mender/mender.conf` (ours: poll 5 s, `2-remote-lab/04-board-services/mender.conf`) is not comparable.
 
-**Original evidence.** `notes/MEASURE_VI.md` (3-run trial 8.6 / 9.3 / 9.1 s, then the 20 runs). The per-run console output was not saved to a file; only the summary survives (Section 16).
+**Original evidence.** `2-remote-lab/07-evidence/data/MEASURE_VI.md` (3-run trial 8.6 / 9.3 / 9.1 s, then the 20 runs). The per-run console output was not saved to a file; only the summary survives (Section 16).
 
 **Caveats.** This is the student-visible time, not the pure reconfiguration time. The fabric configuration itself is a fraction of it.
 
@@ -139,12 +141,12 @@ awk '{s+=$3; if(min==""||$3<min)min=$3; if($3>max)max=$3; if($2!~/ok/)bad++} END
 
 **Procedure.**
 1. The upload payload is `2-remote-lab/02-models/fruit-v1/model.xml`, `model.bin`, `categories.txt` (the OpenVINO IR the notebook produces; the starter model is ResNet-18, 15 classes). To make your own, run the notebook (E9) and use its `fruit-demo/` output.
-2. `python3 Final_Paper/notes/measure_VI.py up 10`
+2. `python3 2-remote-lab/07-evidence/measure_VI.py up 10`
    Each iteration uploads under a new name `meas-<n>`, waits for `upload_state == ok` and `model_state == ok`, then polls `/session/model` every 0.5 s for the name, prints `deployed` and `live` seconds, deletes the model from the session, and continues. Final line: `upload to live (s): n= min= mean= median= max=`.
 
 **Acceptance.** 10 of 10 live. Each time about 25–50 s; mean about 30–40 s. The first run may be slower than the rest (ours: 45.4 vs about 31 s; we did not test the cause, a cold compiler cache is the likely one).
 
-**Original evidence.** `notes/MEASURE_VI.md`. A polling variant that read `/session/model` for release timing was discarded because that endpoint answers about 1 s after the finish while the classifier is still down.
+**Original evidence.** `2-remote-lab/07-evidence/data/MEASURE_VI.md`. A polling variant that read `/session/model` for release timing was discarded because that endpoint answers about 1 s after the finish while the classifier is still down.
 
 **Caveat.** The model directory `2-remote-lab/02-models/meas-*`, its Mender artifacts and uploads accumulate on the lab server. Delete them after the run (`DELETE /session/model`), as we did.
 
@@ -197,7 +199,7 @@ for f in trunc.rbf garbage.rbf; do
   curl -s -o /dev/null -w "$f %{http_code}\n" -XPOST "$B/session/program?job_id=$J" -F bitstream=@$f
 done
 ```
-Expected: `400` twice, and no new deployment in the Mender server's list. The backend rule is in `lab-backend/config.py` (`RBF_MAGIC` header `9548296250000000`, `MIN_RBF_BYTES` 1 MiB, `MAX_RBF_BYTES` 8 MiB).
+Expected: `400` twice, and no new deployment in the Mender server's list. The backend rule is in `2-remote-lab/06-backend/config.py` (`RBF_MAGIC` header `9548296250000000`, `MIN_RBF_BYTES` 1 MiB, `MAX_RBF_BYTES` 8 MiB).
 
 > **Warning, do not skip.** Never push `garbage.rbf` to the board through any route that bypasses the backend check (direct Mender deployment, `2-remote-lab/05-ota-artifacts/deploy.sh`). On our board it wedged the FPGA manager and the Secure Device Manager; no software reset worked and only removing power recovered it (`docs/archive/OTA_HARDENING_PLAN.md`, Steps 4 and 4b; paper Section VII-E). A 64-KiB truncation that bypasses the check programs "ok" and is not an error condition.
 
@@ -243,7 +245,7 @@ The last line is `board == cpu top-1: A/N   board == filename truth: T/N   laten
 2. Fresh working folder (no `data/`, `held-out/`, `fruit-v1.pt`, `fruit-demo/`). Run all cells. The notebook downloads Fruits-30, splits 80/20 per class into `data/train` and `data/val`, saves 2 photos per class (30 in total) to `held-out/`, downloads the starter weights `fruit-v1.pt` from the lab backend, scores the 30 held-out photos ("before"), fine-tunes (AdamW, backbone lr 1e-4, head lr 1e-3, cosine schedule, `EPOCHS = 8` in the notebook; the web notebook may differ, read the value in the cell), converts to OpenVINO with preprocessing and Softmax built in, scores the same 30 photos on the CPU ("after"), and writes `fruit-demo/`.
 3. Record "before: A/30 after: B/30 (validation accuracy x -> y)", printed by the last scoring cell.
 
-The starter model was produced with `2-remote-lab/03-training/train.py fruit-v1 --epochs 2 --no-sim` on the notebook's split (ResNet-18 default). Its checkpoint is `lab-backend/static/fruit-v1.pt`; its IR in `2-remote-lab/02-models/fruit-v1/` is the backend's upload reference.
+The starter model was produced with `2-remote-lab/03-training/train.py fruit-v1 --epochs 2 --no-sim` on the notebook's split (ResNet-18 default). Its checkpoint was `lab-backend/static/fruit-v1.pt` (43 MB, not in this repository, see `SNAPSHOT.md`); its IR in `2-remote-lab/02-models/fruit-v1/` is the backend's upload reference.
 
 **Acceptance.** "Before" is low (about 10–20 of 30) and "after" is clearly higher (above 25 of 30). The split is random per run unless seeded, so exact counts differ. Do not read this as an accuracy benchmark; it shows that the notebook improves the model and that the improved model can be uploaded.
 
@@ -274,14 +276,14 @@ Read the programmer's own timestamps from the log (1-s resolution) for the progr
 
 **Acceptance.** Programmer operation of a few seconds, tool invocation a few tens of seconds, the HPS reset and the board reachable within about 1 minute.
 
-**Original evidence.** `notes/MEASURE_VI.md`, "JTAG baseline". Log lines at 16:17:08–10, 16:22:27–29 and 16:24:15–17 (workstation clock).
+**Original evidence.** `2-remote-lab/07-evidence/data/MEASURE_VI.md`, "JTAG baseline". Log lines at 16:17:08–10, 16:22:27–29 and 16:24:15–17 (workstation clock).
 
 ## 12. E12: literature counts (Table I and the 16 of 22 / 14 of 22 claims)
 
 This is a reading task, not a measurement.
 
 1. The corpus: the 20 papers in `Remote FPGA Lab Papers/` numbered 02–18 and 20–22 (01 and 19 are the two review papers and are not rows; files 17 and 22 are the same system, FPGARLab, so the 20 papers give 19 systems), plus Young22, Samayoa23 and Ji26 added by the author for Table I (22 systems). Li23 is cited in text only (its online part is a simulation platform; remote board access is not described).
-2. Definitions (from `notes/AUDIT_TABLE_I.md`): a **host** is a PC, VM, Raspberry Pi, MCU or Arduino board, or a server that the paper places between the user and the FPGA board in the laboratory. A system counts as "programs through the host" only when the paper states that the host's tools or hardware program the board.
+2. Definitions (from `notes/AUDIT_TABLE_I.md`, not in this repository): a **host** is a PC, VM, Raspberry Pi, MCU or Arduino board, or a server that the paper places between the user and the FPGA board in the laboratory. A system counts as "programs through the host" only when the paper states that the host's tools or hardware program the board.
 3. For each paper, record: what machine sits beside the board, whether it is per board or shared, how the board is programmed, whether an OTA or update framework is mentioned, and whether students receive an accelerator workflow. Use the audit file as the worked example (a table of 19 rows, verbatim quotes of 25 words or fewer, "judgement" marks where an inference was made).
 4. Counts: 16 of the first 19 keep a host beside the board and 14 of those program the board through it. The three added systems (Young22, Samayoa23, Ji26) have no per-board host, so 16 of 22 and 14 of 22. Zero of 22 mention OTA, Mender, SWUpdate or RAUC for design delivery (near misses are listed in the audit: future work in Kang, Di's RPyC bitstream push, and others).
 5. Judgement calls an independent reader may decide differently: Yang (board count not stated), Cruz (unit count not stated), Lorens (garbled text), Oballe-Peinado (Raspberry Pi as programmer is inferred), and Chamunorwa and Jacobs (host present, programming path not stated). Flipping any of these changes the counts by at most one; the qualitative claim ("most keep a host") does not change.
@@ -295,12 +297,12 @@ This is a reading task, not a measurement.
 | DLA bitstream artifact about 3.6 MB; model artifact about 60 MB; runtime about 62 MB | `ls -l build/*.mender` after `2-remote-lab/05-ota-artifacts/build-model.sh`, `build-runtime.sh`. Ours: 3,584,512 B (DLA bitstream artifact), 59.8–62.4 MB (catalog models, ResNet-18), 62.6 MB (runtime) |
 | Student artifacts 0.8–1.5 MB | `mender-artifact read` on artifacts built from your bitstreams; ours 0.77–1.5 MB. The paper's Table IV row says 1.4–1.5 MB for the three designs used in E1 |
 | Restore artifact 5 KB (5,120 B) | E4 |
-| RBF accepted only with header `95 48 29 62 50 00 00 00` and at least 1 MiB | `lab-backend/config.py`; E6 |
-| Slot 20 min, no-show 2 min, deploy timeout 15 min, release retries 5 min | `lab-backend/config.py` (`SESSION_SECONDS` 1200, `ACK_GRACE_SECONDS` 120, `RELEASE_RETRIES` 10 x `RELEASE_RETRY_SECONDS` 30), 900-s deployment timeout is the default of `poll_until_finished` in `lab-backend/mender_client.py` |
+| RBF accepted only with header `95 48 29 62 50 00 00 00` and at least 1 MiB | `2-remote-lab/06-backend/config.py`; E6 |
+| Slot 20 min, no-show 2 min, deploy timeout 15 min, release retries 5 min | `2-remote-lab/06-backend/config.py` (`SESSION_SECONDS` 1200, `ACK_GRACE_SECONDS` 120, `RELEASE_RETRIES` 10 x `RELEASE_RETRY_SECONDS` 30), 900-s deployment timeout is the default of `poll_until_finished` in `2-remote-lab/06-backend/mender_client.py` |
 | Mender poll 5 s, `ModuleTimeoutSeconds` 600 | `2-remote-lab/04-board-services/mender.conf` |
-| Maximum classifier network | the backend compares the uploaded graph to `2-remote-lab/02-models/fruit-v1/model.xml` layer by layer (`lab-backend/model_upload.py`) |
+| Maximum classifier network | the backend compares the uploaded graph to `2-remote-lab/02-models/fruit-v1/model.xml` layer by layer (`2-remote-lab/06-backend/model_upload.py`) |
 
-Unit tests of the backend rules: `cd ~/mender/lab-backend && pytest` (3 test files, 26 checks at `1cd01b9`).
+Unit tests of the backend rules: `cd 2-remote-lab/06-backend && .venv/bin/python test_main.py` (and the other `test_*.py` files; 3 test files, 26 checks at `1cd01b9`).
 
 ## 14. E14: numbers quoted from other papers
 
@@ -312,9 +314,9 @@ Runtime install time (never timed), the 10-cycle soak, the forced-hang recovery 
 
 ## 16. Provenance gaps and honest limits of this record
 
-1. E1 and E3 have a measurement script (`notes/measure_VI.py`) and a summary (`notes/MEASURE_VI.md`); the raw console output was not saved. E3 individual times are listed in the note.
+1. E1 and E3 have a measurement script (`2-remote-lab/07-evidence/measure_VI.py`) and a summary (`2-remote-lab/07-evidence/data/MEASURE_VI.md`); the raw console output was not saved. E3 individual times are listed in the note.
 2. E2 (40 switches) is documented by one summary line in `docs/archive/DEMO_STRESS_TEST_PLAN.md`. The per-switch times were not kept in the repository; the loop is reconstructed from the stress-test plan.
-3. E4–E6 times come from the backend log and Mender deployment records on 2026-09-30 and 2026-10-01 (hardening runs, one to two trials each). The backend log `lab-backend/uvicorn.log` is not archived with the paper.
+3. E4–E6 times come from the backend log and Mender deployment records on 2026-09-30 and 2026-10-01 (hardening runs, one to two trials each). The backend log `2-remote-lab/06-backend/uvicorn.log` is not archived with the paper.
 4. E7: the paper's 97 ms and 239 ms are the values recorded in the demo optimisation plan and training README. They are single board-side latency means, not distributions.
 5. E9 and E10 are single runs with no archived seed or client script. They support "the pipeline works", not a statistic.
 6. The "about 2.5 min" model switch of the earlier configuration (ResNet-50 over a relayed link) is from `docs/archive/MENDER_FPGA_OTA_RESEARCH.md` and `docs/archive/DEMO_OPTIMIZATION_PLAN.md`; it cannot be reproduced now that the board is on direct Ethernet and the catalog is ResNet-18.
@@ -322,7 +324,7 @@ Runtime install time (never timed), the 10-cycle soak, the forced-hang recovery 
 
 ## 17. Cleanup after a replication
 
-- `DELETE /session/model` for every `meas-*` and test model; delete `2-remote-lab/02-models/meas-*`, `2-remote-lab/02-models/badgraph-1`, their artifacts on the Mender server, and rejected uploads in `lab-backend/uploads/`.
+- `DELETE /session/model` for every `meas-*` and test model; delete `2-remote-lab/02-models/meas-*`, `2-remote-lab/02-models/badgraph-1`, their artifacts on the Mender server, and rejected uploads in `2-remote-lab/06-backend/uploads/`.
 - Unset `SESSION_SECONDS` (`sudo systemctl unset-environment SESSION_SECONDS && sudo systemctl restart lab-backend`).
 - Restore the board to the catalog fruit model with `2-remote-lab/05-ota-artifacts/mender-deploy.sh build/coredla-model-fruit-*.mender` (do not use `2-remote-lab/05-ota-artifacts/reset.sh` as a health check: it stops the backend and wipes the queue), then run the Section 3 check.
 - If the board was power-cycled, wait for `coredla-fpga` and `dla-server` to become active (about 2 min) before the next run.

@@ -1,36 +1,34 @@
-# DE25 Nano SD card image — complete build guide
+# Build and flash the SD card image
 
-End-to-end replication of the bootable CoreDLA SD card image: BSP sources →
-boot chain → rootfs → DLA-specific fixes → image assembly → flash.
+This guide builds the bootable SD card image for the DE25-Nano with CoreDLA support, from the BSP sources to a flashed card. It is REPLICATION step 2.
 
-Merges `1-02b-sdcard-bsp-build.md` (original BSP build) and
-`1-02c-sdcard-image-changes.md` (the post-bake deltas) into one sequence, in the
-order you would actually run it. Both source docs remain for history.
+**What you get:** a 5500 MiB image with two partitions: FAT32 500M (boot) and ext3 5000M (rootfs, about 35% full). It holds the boot chain, the Ubuntu 22.04 rootfs, the corrected DLA device tree, the mSGDMA kernel modules, the UIO fix and the `app/` runtime payload.
 
-Approach: Terasic's validated boot chain (ATF/U-Boot/kernel/rootfs) +
-Altera's coredla devicetree patch (board-agnostic, Agilex5 SoC-level, with a
-board-specific address correction) + Altera's Yocto layer reused only for its
-cross-compile SDK, not a full custom machine port.
+**Time:** most of a day. The kernel and rootfs builds are the slow parts. The `app/` payload comes from [1-03a-runtime-build](1-03a-runtime-build.md), so build that first or in parallel.
 
-Workspace: `$TOP=/home/<user>/coredla_work/de25_nano_bringup`
+**The approach:** Terasic's validated boot chain (ATF, U-Boot, kernel, rootfs), plus Altera's CoreDLA device-tree patch with a correction for this board. The SD image does not use Yocto. Yocto is used only for the cross-compile SDK ([1-03b-yocto-sdk-build](1-03b-yocto-sdk-build.md)).
 
-## Images produced
+All steps use this workspace:
 
-| File | Built | State |
+```bash
+TOP=/home/<user>/coredla_work/de25_nano_bringup
+```
+
+## How this guide relates to 1-02b and 1-02c
+
+We first built a baseline image ([1-02b-sdcard-bsp-build](1-02b-sdcard-bsp-build.md), steps 1 to 9 here). It booted but had no working DLA. We then changed it ([1-02c-sdcard-image-changes](1-02c-sdcard-image-changes.md)). This guide merges both into one sequence, in the order you run it. You do not need the other two.
+
+| our file | built | state |
 |---|---|---|
-| `rootfs_build/sdcard.img` | 2026-07-20 | **Stale.** Steps 1–9 only. Boots, but wrong DLA addresses in dtb, no msgdma modules, no UIO fix, no `app/`. Kept for history. |
-| `matt/sdcard_v1.img` | 2026-07-29 | **Current.** Full sequence below. Flash this one. |
-
-Both 5500 MiB: FAT32 500M (boot) + ext3 5000M (rootfs, ~35% full).
-
----
+| `rootfs_build/sdcard.img` | 2026-07-20 | Old baseline. Steps 1 to 9 only. Boots, but has wrong DLA addresses in the dtb, no msgdma modules, no UIO fix and no `app/`. |
+| `matt/sdcard_v1.img` | 2026-07-29 | The image our board ran. Full sequence below. Its hash is in [NOT_INCLUDED.md](../NOT_INCLUDED.md). |
 
 ## 0. Prerequisites
 
 ```bash
 sudo apt install aarch64-linux-gnu-gcc aarch64-linux-gnu-g++ device-tree-compiler \
   u-boot-tools bison flex swig python3 openssl bc qemu-user-static \
-  gawk chrpath liblz4-tool   # last three needed for the Yocto SDK (Appendix A)
+  gawk chrpath liblz4-tool   # last three needed for the Yocto SDK (1-03b)
 ```
 
 ## 1. Clone Terasic repos (branch `de25_nano_revA_v1.0`)
@@ -338,21 +336,20 @@ params = ["-F","32","-I"]   # was: ["-F 32","-I"]
 
 ```bash
 cd $TOP/rootfs_build
+IMG=$TOP/images/sdcard_v1.img   # steps 12 and 13 use $IMG too
+mkdir -p $TOP/images
 sudo python3 make_sdimage_p3.py -f \
   -P fatfs/*,num=1,format=fat32,size=500M \
   -P rootfs/*,num=2,format=ext3,size=5000M \
   -s 5500M \
-  -n $TOP/matt/sdcard_v2.img
+  -n $IMG
 ```
 
-(Output path is deliberately not `rootfs_build/sdcard.img` — that name is the
-stale 2026-07-20 baseline. `matt/sdcard_v1.img` is the current good image;
-bump the version rather than overwriting a known-good one.)
+Do not write to `rootfs_build/sdcard.img`: that name is the old 2026-07-20 baseline. When you rebuild, raise the version number (`sdcard_v2.img`) rather than overwrite an image that you know works.
 
 ## 12. Verify before flashing
 
 ```bash
-IMG=$TOP/matt/sdcard_v2.img
 sudo losetup -Pf $IMG; LOOP=$(sudo losetup -j $IMG | cut -d: -f1)
 
 sudo mount -o ro ${LOOP}p1 /mnt
@@ -377,217 +374,27 @@ inserting the card — writing to the wrong `/dev/sdX` destroys that disk.
 
 ```bash
 lsblk
-sudo dd if=$TOP/matt/sdcard_v1.img of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=$IMG of=/dev/sdX bs=4M status=progress conv=fsync
 sync
 ```
 
 ---
 
-## What the image still does NOT contain
+## What the image does not contain
 
-Verified absent from `matt/sdcard_v1.img`:
+These come later, after the first boot.
 
-**FPGA configuration.** No `.rbf` in `/lib/firmware`, no bitstream in the FAT
-partition. The boot script's `bridge enable` opens the bridges, but nothing
-configures the fabric, so on a cold boot any MMIO to `0x2000_0000+` aborts.
-If `altera-msgdma` autoloads in that state it reads its CSR from the IRQ
-handler during probe: `msgdma_irq_handler` → synchronous external abort →
-kernel panic.
+**FPGA configuration.** The image has no `.rbf` in `/lib/firmware` and no bitstream in the FAT partition. The boot script's `bridge enable` opens the bridges, but nothing configures the fabric. On a cold boot, any MMIO to `0x2000_0000+` therefore aborts. If `altera-msgdma` loads automatically in that state, it reads its CSR from the IRQ handler during probe: `msgdma_irq_handler` → synchronous external abort → kernel panic.
 
-`boot_setup/` solves this (reconfigure via fpga_manager overlay, wait for
-`state == operating`, only then `modprobe`) but was written after this image
-was baked and never staged. To include it in the next bake:
+`2-remote-lab/04-board-services/board_setup.sh` fixes this ([2-04-board-inference-services](2-04-board-inference-services.md)). It installs `coredla-fpga-up.sh` and `coredla-fpga.service`. They program the fabric through the fpga_manager overlay, wait for `state == operating`, and only then load the modules. It also installs the overlay under the name that `coredla-fpga-up.sh` expects, `my_overlay.dtb`.
 
-```bash
-R=$TOP/rootfs_build/rootfs
-sudo cp $TOP/boot_setup/coredla-fpga-up.sh   $R/usr/local/sbin/
-sudo cp $TOP/boot_setup/coredla-fpga.service $R/etc/systemd/system/
-sudo ln -sf ../coredla-fpga.service \
-  $R/etc/systemd/system/multi-user.target.wants/coredla-fpga.service
-sudo cp <your>.core.rbf $R/lib/firmware/
-```
+**Wi-Fi driver** for the AIC8800D80 dongle: no `aic8800` module in `/lib/modules`. See [2-04b-board-network-wifi](2-04b-board-network-wifi.md).
 
-Known mismatch to fix first: `coredla-fpga-up.sh` writes `my_overlay.dtb` to
-the overlay path, but the repo ships `fpga_full.dtbo`. Reconcile the names or
-the service fails on a fresh flash.
+**Mender and Tailscale.** See [2-05-mender-ota-tailscale](2-05-mender-ota-tailscale.md).
 
-**WiFi driver** — AIC8800D80, see `2-04b-board-network-wifi.md`. No `aic8800`
-module in `/lib/modules`.
-
-**Mender / Tailscale** — see `2-05-mender-ota-tailscale.md`.
-
-## Drift warning
+## Keep the staging tree in step with the board
 
 Work done directly on the live board over ssh never comes back to
 `rootfs_build/rootfs`. Reflashing reverts anything applied only on-target —
 `app/` updates, patched scripts, network config. Restage into the tree first,
 or capture what the board has before you flash.
-
----
-
-## Appendix A: Yocto Poky SDK (cross-compile toolchain)
-
-Not needed to boot the board — needed to cross-build the DLA runtime
-(`build_hpspackages.sh`/`build_runtime.sh`) against a matching aarch64
-sysroot, which is what §9d's `app/` and `sdklibs/` come from. Reuses Altera's
-existing `agilex5_mk_a5e065bb32aes1` Yocto machine purely for its SDK output
-(same Agilex5 silicon, board-agnostic toolchain) — no machine port needed.
-
-```bash
-mkdir -p $TOP/yocto_sdk_build
-cd /opt/altera/fpga_ai_suite_2025.3.1/dla/hps/ed4/yocto
-./run-build.sh -s -b $TOP/yocto_sdk_build agilex5_mk_a5e065bb32aes1
-```
-
-**Pitfall 1 — missing HOSTTOOLS.** First run fails with
-`bb.fatal: required tools (HOSTTOOLS) appear unavailable in PATH`. On Ubuntu
-24.04 that's `gawk`, `chrpath`, `lz4c`:
-
-```bash
-sudo apt-get install -y gawk chrpath liblz4-tool
-```
-
-If it hangs instead of erroring cleanly, check
-`build/bitbake-cookerdaemon.log` for the real traceback — `bitbake-layers`
-can get stuck retrying a dead server instead of surfacing the error. Kill it,
-`rm build/bitbake.lock build/bitbake.sock`, fix the cause, retry.
-
-**Pitfall 2 — AppArmor blocks bitbake's user namespaces.** Ubuntu 24.04 sets
-`kernel.apparmor_restrict_unprivileged_userns=1`, which bitbake needs. Scope
-the exemption to a dedicated python3 instead of disabling it system-wide:
-
-```bash
-mkdir -p $TOP/yocto_sdk_build/priv-python3
-cp $(readlink -f $(which python3)) $TOP/yocto_sdk_build/priv-python3/python3.12
-ln -sf python3.12 $TOP/yocto_sdk_build/priv-python3/python3
-chmod +x $TOP/yocto_sdk_build/priv-python3/python3.12
-```
-
-```
-# /etc/apparmor.d/bitbake-priv-python3
-abi <abi/4.0>,
-include <tunables/global>
-
-profile bitbake-priv-python3 <TOP>/yocto_sdk_build/priv-python3/python3.12 flags=(unconfined) {
-  userns,
-}
-```
-
-```bash
-sudo apparmor_parser -r /etc/apparmor.d/bitbake-priv-python3
-export PATH="$TOP/yocto_sdk_build/priv-python3:$PATH"   # before sourcing oe-init-build-env
-```
-
-bitbake's `bin/bitbake*` scripts are `#!/usr/bin/env python3`, and
-`bitbake-worker`/`bitbake-server` spawn via
-`subprocess.Popen([sys.executable, ...])` — so the profiled interpreter first
-on `PATH` scopes the exemption to this build only.
-
-**Pitfall 3 — host glibc 2.39 breaks `pseudo`.** On Ubuntu 24.04 every
-`do_package` task fails:
-
-```
-got *at() syscall for unknown directory, fd 4
-unknown base path for fd 4, path bin
-tar: ./usr/bin: Cannot mkdir: Bad address
-```
-
-`pseudo` 1.9.0+git (pinned by this Poky 5.1.4/"styhead" checkout) can't
-handle glibc 2.39's `*at()` behavior; the bundled `glibc238.patch` only
-covers a separate `strtol` issue. Not fixable by patching the recipe — build
-inside an **Ubuntu 22.04 container** (glibc 2.35):
-
-```bash
-docker run -it --rm \
-  -v /opt/altera:/opt/altera:ro \
-  -v $TOP:/home/<user>/coredla_work \
-  ubuntu:22.04 bash
-# inside container:
-apt-get update && apt-get install -y gawk wget git diffstat unzip texinfo \
-  gcc build-essential chrpath socat cpio python3 python3-pip python3-pexpect \
-  xz-utils debianutils iputils-ping python3-git python3-jinja2 python3-subunit \
-  zstd liblz4-tool file locales
-```
-
-If a host-side attempt already populated `build/tmp`, `build/cache` or
-`build/sstate-cache`, wipe them before switching — reusing glibc-2.39 sstate
-inside the 2.35 container risks ABI-mismatched native binaries and silent
-task failures:
-
-```bash
-rm -rf $TOP/yocto_sdk_build/build/{tmp,cache,sstate-cache,bitbake-cookerdaemon.log}
-```
-
-**Pitfall 4 — git "dubious ownership" in the container.** Bind-mounted
-`layers/poky` and `layers/meta-intel-fpga` are host-UID-owned:
-
-```
-fatal: detected dubious ownership in repository at '.../layers/poky'
-```
-
-Fix, as whichever container user runs the build:
-
-```bash
-git config --global --add safe.directory $TOP/yocto_sdk_build/layers/poky
-git config --global --add safe.directory $TOP/yocto_sdk_build/layers/meta-intel-fpga
-```
-
-**Pitfall 5 — missing `en_US.UTF-8` locale kills bitbake silently.** A fresh
-`ubuntu:22.04` has no locales generated. bitbake prints one warning
-(`Please make sure locale 'en_US.UTF-8' is available on your system`) then
-exits 1 with no further output: without a UTF-8 locale Python's stdout falls
-back to ASCII, and a `UnicodeEncodeError` while printing anything non-ASCII
-(including its own traceback) kills the process silently.
-
-```bash
-apt-get install -y locales
-locale-gen en_US.UTF-8
-export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
-```
-
-**Pitfall 6 — bitbake refuses to run as root.**
-
-```
-ERROR: OE-core's config sanity checker detected a potential misconfiguration.
-    Do not use Bitbake as root.
-```
-
-Create a non-root user matching the host UID so bind-mounted files keep
-correct host-side ownership, then re-apply Pitfalls 4 and 5 as that user
-(git config and locale are per-user):
-
-```bash
-useradd -m -u 1000 -s /bin/bash builder
-chown -R 1000:1000 $TOP/yocto_sdk_build/layers $TOP/yocto_sdk_build/build
-```
-
-**Pitfall 7 — pasting the command block into an interactive shell kills the
-build instantly.** Pasting `su - builder` plus several more lines as one
-block can close stdin under the child right after bitbake launches:
-`bitbake-cookerdaemon.log` shows `buildTargets` then the client disconnecting
-~0.3 s later ("No timeout, exiting"), with `tmp/` never created. Looks
-identical to Pitfall 5 — tell them apart by that `buildTargets` /
-`Disconnecting Client` pair. Launch detached instead:
-
-```bash
-docker exec -d -u builder <container> bash -c "
-  export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
-  cd /opt/altera/fpga_ai_suite_2025.3.1/dla/hps/ed4/yocto
-  ./run-build.sh -s -b $TOP/yocto_sdk_build agilex5_mk_a5e065bb32aes1 \
-    > /home/builder/sdk_build.log 2>&1
-"
-```
-
-Verify it's actually running, not just that the shell returned:
-
-```bash
-docker exec <container> ps aux | grep bitbake-server | grep -v grep
-docker exec -u builder <container> tail -f /home/builder/sdk_build.log
-```
-
-First parse + toolchain build takes hours. Outside docker, keep it alive
-across terminal exit with
-`setsid nohup ./run-build.sh ... > log 2>&1 < /dev/null & disown`.
-
-Installer lands at `build/tmp/deploy/sdk/poky-*.sh` — copy it into `runtime/`
-for `build_hpspackages.sh`/`setup_toolchain.sh` to pick up.

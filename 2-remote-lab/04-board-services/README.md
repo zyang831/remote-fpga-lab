@@ -1,6 +1,6 @@
 # 04-board-services: what runs on the board
 
-systemd units, scripts, Mender update modules and device-tree sources for the board. `board_setup.sh` installs all of them in one run. [2-04-board-inference-services](../../docs/guides/2-04-board-inference-services.md) covers the background.
+systemd units, scripts, Mender update modules and device-tree sources for the board. `board_setup.sh` installs them in one run. This is REPLICATION step 5.
 
 ## Files
 

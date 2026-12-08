@@ -19,7 +19,7 @@ Guide names follow the repository. The first number is the part (1 or 2). The se
 
 | guide | what it does | REPLICATION step |
 |---|---|---|
-| [2-04-board-inference-services](guides/2-04-board-inference-services.md) | Runs inference on the board and installs the board services. | 4, 5 |
+| [2-04-board-inference-services](guides/2-04-board-inference-services.md) | Records the first inference bring-up and the problems found. Reference only: for step 5 use [`04-board-services/README.md`](../2-remote-lab/04-board-services/README.md). | 5 |
 | [2-04b-board-network-wifi](guides/2-04b-board-network-wifi.md) | Brings up the USB Wi-Fi dongle. | Board network |
 | [2-05-mender-ota-tailscale](guides/2-05-mender-ota-tailscale.md) | Sets up the Mender server, the Mender client and Tailscale. | 6 |
 | [2-07-paper-results-reference](guides/2-07-paper-results-reference.md) | Explains how each number in the paper was obtained and how to reproduce it. | measurements |

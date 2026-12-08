@@ -1,4 +1,7 @@
-# DE25 Nano SD card image — changes on top of the Step 2 baseline
+# Record: changes made to the SD image after the first build
+
+> **You do not need this page to build the image.** [1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md) already includes every change listed here. This page records what was changed on top of the first baseline image, and why.
+
 
 `1-02b-sdcard-bsp-build.md` §9 documents how the *first* image was assembled.
 It does not document what was changed afterwards. This file covers that
