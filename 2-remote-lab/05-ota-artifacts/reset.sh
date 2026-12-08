@@ -17,8 +17,6 @@
 set -eu
 cd "$(dirname "$0")/../.."
 . ./lab.env
-U=${MENDER_URL:-https://mender.example.ts.net}
-DEV=${DEVICE_ID:-56bc13f6-c33d-4637-8f25-c4eb03605b40}
 # default: newest fruit build, the backend catalog's default (camera arch)
 NAME=${1:-$(ls -t build/coredla-model-fruit-*.mender 2>/dev/null | head -1 | xargs -r basename -s .mender)}
 [ -n "$NAME" ] || { echo "no build/coredla-model-fruit-*.mender; pass the artifact name: ./reset.sh <artifact>" >&2; exit 1; }
@@ -62,37 +60,10 @@ ok "removed $N stale uploaded .rbf"
 
 # ---- 2. board -> default classifier -----------------------------------------
 step "board -> $NAME"
-JWT=$(curl -sf -u "$MENDER_USER:$MENDER_PASS" -X POST "$U/api/management/v1/useradm/auth/login") \
-    || { bad "Mender login failed ($U)"; exit 1; }
-H="Authorization: Bearer $JWT"
-# Identity is the eth0 MAC; if it ever changes the board reappears as a new
-# pending device and a deployment to $DEV just sits there.
-ST=$(curl -sf -H "$H" "$U/api/management/v2/devauth/devices/$DEV" \
-    | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])' 2>/dev/null || echo missing)
-[ "$ST" = accepted ] || {
-    bad "device $DEV is '$ST' on Mender; pending devices:"
-    curl -sf -H "$H" "$U/api/management/v2/devauth/devices?status=pending" \
-        | python3 -c 'import sys,json;[print("    ",d["id"],d["identity_data"],d["created_ts"]) for d in json.load(sys.stdin)]'
-    echo "  accept the right one in the Mender UI, then DEVICE_ID=<id> $0"; exit 1; }
-ID=$(curl -sf -D - -o /dev/null -H "$H" -H "Content-Type: application/json" \
-    -d "{\"name\":\"$NAME\",\"artifact_name\":\"$NAME\",\"devices\":[\"$DEV\"]}" \
-    "$U/api/management/v1/deployments/deployments" | tr -d '\r' | sed -n 's#^[Ll]ocation: .*/##p')
-[ -n "$ID" ] || { bad "could not create deployment"; exit 1; }
-echo "  deployment $ID"
-T0=$(date +%s); LAST=
-until [ "$(curl -sf -H "$H" "$U/api/management/v1/deployments/deployments/$ID" | python3 -c 'import sys,json;print(json.load(sys.stdin)["status"])')" = finished ]; do
-    [ $(( $(date +%s) - T0 )) -lt 900 ] || { bad "deployment timeout after 900 s"; exit 1; }
-    S=$(curl -sf -H "$H" "$U/api/management/v1/deployments/deployments/$ID/devices" \
-        | python3 -c 'import sys,json;print(next((d["status"] for d in json.load(sys.stdin)), "?"))' 2>/dev/null || echo "?")
-    [ "$S" = "$LAST" ] || { printf '  board: %s (%ss)\n' "$S" $(( $(date +%s) - T0 )); LAST=$S; }
-    sleep 3
-done
-STATS=$(curl -sf -H "$H" "$U/api/management/v1/deployments/deployments/$ID/statistics")
-if echo "$STATS" | grep -q '"failure":0' && echo "$STATS" | grep -qE '"(success|already-installed)":1'; then
-    ok "finished in $(( $(date +%s) - T0 ))s: $STATS"
-else
-    bad "deployment did not succeed: $STATS"
-fi
+# The backend's own Mender client: preflight (live device id, abort leftover
+# deployments), deploy, wait; the same success rule the backend applies.
+if "$BACKEND_PY" 2-remote-lab/06-backend/mender_client.py deploy "$NAME"; then ok "deployed $NAME"
+else bad "deployment of $NAME did not succeed"; fi
 
 # ---- 3. board health ---------------------------------------------------------
 step "board health ($BOARD)"

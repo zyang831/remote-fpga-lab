@@ -76,6 +76,33 @@ async def main():
     assert aborted == ["d9"]
     print("ok: abort on timeout")
 
+    # Operator CLI (mender-deploy.sh, reset.sh): a name deploys as is; a .mender is
+    # uploaded only when the server lacks that name; a board not checking in stops it early.
+    calls = []
+
+    async def fake_exists(name):
+        return name == "on-server"
+
+    async def fake_upload(path):
+        calls.append(("upload", path.name))
+
+    async def fake_existing(name, on_phase=None):
+        calls.append(("deploy", name))
+
+    mender_client.artifact_exists, mender_client.upload_artifact = fake_exists, fake_upload
+    mender_client.deploy_existing = fake_existing
+    for target, name in (("x.mender", "new-one"), ("y.mender", "on-server")):
+        mender_client._artifact_name = lambda p, n=name: n
+        assert await mender_client.deploy_target(target) is None
+    assert await mender_client.deploy_target("coredla-model-fruit-1234abcd") is None
+    assert calls == [("upload", "x.mender"), ("deploy", "new-one"), ("deploy", "on-server"),
+                     ("deploy", "coredla-model-fruit-1234abcd")], calls
+    config.DEVICE_ID = "old"
+    fake_server([{"id": "old", "check_in_time": ago(60)}])
+    assert "has not checked in" in await mender_client._cli(["deploy", "coredla-model-fruit-1234abcd"])
+    assert calls[-1] == ("deploy", "coredla-model-fruit-1234abcd") and len(calls) == 4  # nothing deployed
+    print("ok: operator cli")
+
 
 if __name__ == "__main__":
     asyncio.run(main())
