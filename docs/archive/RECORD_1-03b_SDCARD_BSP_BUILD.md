@@ -1,6 +1,6 @@
 # Record: the first HPS Linux BSP build
 
-> **You do not need this page to build the image.** Follow [1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md), which includes these steps with their later fixes. This page records how the first baseline image (`rootfs_build/sdcard.img`, 2026-07-20) was built. That image booted, but its DLA did not work. [1-02c-sdcard-image-changes](1-02c-sdcard-image-changes.md) lists what changed after it.
+> **You do not need this page to build the image.** Follow [1-03a-sdcard-image-guide](../guides/1-coredla-bringup/1-03a-sdcard-image-guide.md), which includes these steps with their later fixes. This page records how the first baseline image (`rootfs_build/sdcard.img`, 2026-07-20) was built. That image booted, but its DLA did not work. [1-03c-sdcard-image-changes](RECORD_1-03c_SDCARD_IMAGE_CHANGES.md) lists what changed after it.
 
 
 Hybrid approach: Terasic's validated boot chain (ATF/U-Boot/kernel/rootfs) +
@@ -263,4 +263,4 @@ here — that's a destructive write to a real device, do it deliberately).
 
 ## Yocto Poky SDK
 
-The cross-compile SDK build, with all its pitfalls, is in [1-03b-yocto-sdk-build](1-03b-yocto-sdk-build.md).
+The cross-compile SDK build, with all its pitfalls, is in [1-02a-yocto-sdk-build](../guides/1-coredla-bringup/1-02a-yocto-sdk-build.md).

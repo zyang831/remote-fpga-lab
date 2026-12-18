@@ -167,7 +167,7 @@ sudo cp ~/mender-tls/mender-host.tailXXXX.ts.net.crt compose/certs/mender.crt
 sudo cp ~/mender-tls/mender-host.tailXXXX.ts.net.key compose/certs/mender.key
 ```
 
-Because `compose/config/traefik/tls.yaml` already points the default store at `/etc/traefik/certs/mender.crt` + `mender.key`, no further TLS edit is needed. The `tls.yaml` uses standard Traefik v3 dynamic-config syntax:
+Because `compose/config/traefik/tls.yaml` already points the default store at `/etc/traefik/certs/mender.crt` + `mender.key`, no further TLS edit is needed. In v4.1.2 the relevant part reads (the file also sets `options.default.minVersion`):
 
 ```yaml
 tls:
@@ -176,9 +176,6 @@ tls:
       defaultCertificate:
         certFile: /etc/traefik/certs/mender.crt
         keyFile: /etc/traefik/certs/mender.key
-  certificates:
-    - certFile: /etc/traefik/certs/mender.crt
-      keyFile: /etc/traefik/certs/mender.key
 ```
 
 **Explicit approach (Option B):** keep your files under their own names in `compose/certs/` and edit `compose/config/traefik/tls.yaml` to reference `/etc/traefik/certs/mender-host.tailXXXX.ts.net.crt` and `.key`. Traefik's file provider watches `/etc/traefik/config` and reloads on change.
@@ -188,7 +185,7 @@ tls:
 ```yaml
 # ~/mender-server/docker-compose.override.yml
 services:
-  mender-deployments:
+  deployments:          # the service name in v4.1.2's docker-compose.yml (not "mender-deployments")
     environment:
       DEPLOYMENTS_PRESIGN_URL_HOSTNAME: "mender-host.tailXXXX.ts.net"
       DEPLOYMENTS_AWS_EXTERNAL_URI: "https://mender-host.tailXXXX.ts.net"
@@ -203,7 +200,7 @@ Then export the hostname before starting:
 export MENDER_HOSTNAME=mender-host.tailXXXX.ts.net
 ```
 
-> Gotchas: (1) The `WOKRFLOWS_MENDER_URL` misspelling is literally in the upstream compose — copy it exactly or the override won't match. (2) `DEPLOYMENTS_PRESIGN_URL_HOSTNAME`/`DEPLOYMENTS_AWS_EXTERNAL_URI` default to `docker.mender.io`/`s3.docker.mender.io`; if you skip them, artifact downloads (presigned MinIO URLs) will hand the device an unreachable hostname and deployments will fail at the download step even though auth/inventory work. (3) Since everything is single-host and reached over the tailnet, you do not need a separate `s3.` name — routing all of it through the one MagicDNS host is fine for eval.
+> Gotchas: (0) Service names in the override must match `docker-compose.yml` exactly; check with `docker compose config --services`. A wrong name fails with `service "..." has neither an image nor a build context specified`. (1) The `WOKRFLOWS_MENDER_URL` misspelling is literally in the upstream compose — copy it exactly or the override won't match. (2) `DEPLOYMENTS_PRESIGN_URL_HOSTNAME`/`DEPLOYMENTS_AWS_EXTERNAL_URI` default to `docker.mender.io`/`s3.docker.mender.io`; if you skip them, artifact downloads (presigned MinIO URLs) will hand the device an unreachable hostname and deployments will fail at the download step even though auth/inventory work. (3) Since everything is single-host and reached over the tailnet, you do not need a separate `s3.` name — routing all of it through the one MagicDNS host is fine for eval.
 
 ### 1.5 Bring it up, verify, create the admin user
 
@@ -213,6 +210,11 @@ export MENDER_IMAGE_TAG=v4.1.2
 export MENDER_HOSTNAME=mender-host.tailXXXX.ts.net
 
 docker compose up -d
+
+# docker-compose.yml sets `name: mender`, so the project is `mender` whatever the folder.
+# A Mender stack already started on this PC from another folder is the same project:
+# `up` recreates its containers and reuses its volumes (and its old database). To keep a
+# second stack apart, give it its own name on every command: docker compose -p mender2 ...
 
 # Watch health
 docker compose ps
@@ -262,6 +264,8 @@ Tailscale itself needs only **outbound 443** to the coordination/DERP servers an
 
 ## Part 2: client setup (board)
 
+> **Our setup does most of this for you.** `board_setup.sh` (REPLICATION step 5) installs the Mender client, writes `/etc/mender/mender.conf` (5 s poll interval, your `MENDER_URL`), sets the device type `de25-nano`, installs the update modules and pins the network identity (so section 2.6 is already done). Do section 2.1 (Tailscale) and section 2.5 (accept the device) on top of it. If you followed [0-4-board](../0-setup/0-4-board.md) section C, section 2.1 is already done. Sections 2.2, 2.3, 2.4 and 2.6 describe the same work by hand. Use them to understand the setup or to install on another board. Do not run both: a second `mender-setup` overwrites the config. The device type must be `de25-nano`, or Mender refuses our artifacts. The poll interval below (1800 s) is the production default. Our lab uses 5 s so that deployments start quickly.
+
 ### 2.1 Install Tailscale, pre-auth key, boot persistence
 
 **Before you start (board side).** The board needs working internet (see `2-04b-board-network-wifi.md`, "Quick path"), a correct clock, and `curl` (stock image: `sudo apt-get install -y curl`). You type these commands on the board's console (serial cable or ssh), not on your PC.
@@ -283,6 +287,8 @@ sudo tailscale up --authkey=tskey-auth-XXXXXXXXXXXX --hostname=coredla
 ```
 
 `tailscaled` is enabled as a systemd service by the installer; `systemctl enable --now tailscaled` guarantees boot persistence. Credentials are stored locally so the node reconnects automatically on reboot.
+
+On the DE25-Nano, switch iptables to the legacy back end **before** `tailscale up` ([0-4](../0-setup/0-4-board.md) section C step 2): its kernel has no nftables, so it always hits the gotcha below.
 
 Verify:
 
@@ -345,7 +351,7 @@ Alternatively the convenience script: `curl -fLsS https://get.mender.io -o get-m
 Use `mender-setup` (the standalone tool in 4.x/5.x; on clients < 4.0 it was `mender setup`). For a self-hosted **open-source** server with a CA-valid cert, you point at the server URL and need **no** tenant token and **no** custom server cert:
 
 ```bash
-DEVICE_TYPE="board-01-eval"
+DEVICE_TYPE="de25-nano"
 SERVER_URL="https://mender-host.tailXXXX.ts.net"
 
 sudo mender-setup \
@@ -468,7 +474,7 @@ Either direct or relay is fine functionally; direct is lower-latency. Run `tails
 echo | openssl s_client -connect mender-host.tailXXXX.ts.net:443 -servername mender-host.tailXXXX.ts.net 2>/dev/null \
   | openssl x509 -noout -subject -issuer -dates
 # Issuer should be Let's Encrypt; dates within the 90-day window.
-curl -sSf https://mender.example.ts.net/ >/dev/null && echo "TLS+HTTP OK"
+curl -sSfL https://mender-host.tailXXXX.ts.net/ >/dev/null && echo "TLS+HTTP OK"
 ```
 
 If `curl` fails with a cert error, MagicDNS/HTTPS isn't fully propagated or you copied the wrong cert into `compose/certs/`.
@@ -503,7 +509,7 @@ Tailscale rides on top of whatever default route exists; it does **not** choose 
 
 Bring up the dongle first with [2-04b-board-network-wifi](2-04b-board-network-wifi.md). Two facts from that guide matter here:
 
-- **The interface is `wlx<mac>`** (for example `wlx6c1ff78b5bf8`), not `wlan0`. The driver's udev rename rule targets only the CUDY WU900 (`368b:8d81`), not this dongle (`a69c:8d80`). Check the name with `ip -br link show` and use it in every command below.
+- **The interface is `wlx<mac>`**, not `wlan0`. The driver's udev rename rule targets only the CUDY WU900 (`368b:8d81`), not this dongle (`a69c:8d80`). Check the name with `ip -br link show` and use it in every command below.
 - **The interface appears late.** The dongle starts as USB mass storage after every power loss, and a udev rule switches it to Wi-Fi mode when it enumerates. For a short time after power-on or a replug, the interface does not exist yet. The retry settings in section 2.3 (`RetryPollIntervalSeconds`, `RetryPollCount`) cover that gap.
 
 **Set the metric on the existing wired connection:**
@@ -569,32 +575,18 @@ ip -br link show | grep wlx
 #    Physically unplug/replug the dongle (or full board power-cycle). Only that cuts VBUS.
 
 # 3. explicit rescan before connecting (con up without one races the first scan)
-sudo nmcli dev wifi rescan ifname wlx6c1ff78b5bf8
+sudo nmcli dev wifi rescan ifname wlx<mac>
 sleep 5
-nmcli -f SSID,SIGNAL dev wifi list ifname wlx6c1ff78b5bf8 | grep pinkdolphin1
+nmcli -f SSID,SIGNAL dev wifi list ifname wlx<mac> | grep "<SSID>"
 
 # 4. bring up
-sudo nmcli con up pinkdolphin1
+sudo nmcli con up "<SSID>"
 
 # 5. verify the DATA PATH, not just the link (this is the check that matters):
-ping -I wlx6c1ff78b5bf8 -c 5 192.168.68.1        # expect 0% loss
-ip neigh show 192.168.68.1 dev wlx6c1ff78b5bf8   # expect REACHABLE, not FAILED
+ping -I wlx<mac> -c 5 <gateway-ip>        # expect 0% loss
+ip neigh show <gateway-ip> dev wlx<mac>   # expect REACHABLE, not FAILED
 sudo dmesg | grep -c "rxbuff list is empty"      # expect 0
 ```
-
-### 4.3 History: the first failover test (2026-07-23 and 24)
-
-We set the metrics as in section 4.1 (100 for `eth0`, 200 for the Wi-Fi connection), then ran `sudo nmcli con down "Wired connection 1"` to simulate an Ethernet loss. The board dropped off Tailscale for about 6 minutes. `tailscaled` logged `network is unreachable` and `no route to host` for every DERP region. The board came back only when `eth0` got a new DHCP lease on its own. Wi-Fi showed `connected`, with an address and a default route, the whole time. `ip neigh` showed the gateway `FAILED` on the Wi-Fi interface and `REACHABLE` on `eth0`.
-
-We first blamed client isolation on the access point. That was wrong. The cause was an RX buffer-pool leak in the out-of-tree driver: receive dies about 72 s after association, while transmit and the association stay up. A board that sends ARP requests but never receives the replies looks exactly like an isolated client. The fix is the "RX buffer-pool leak" patch in [2-04b-board-network-wifi](2-04b-board-network-wifi.md).
-
-Also ruled out on the way:
-
-- **ARP offload.** A `MM_SET_ARPOFFLOAD_REQ` timeout appeared about 4 s after association. A rebuild with `make CONFIG_ARP_OFFLOAD=n` changed nothing.
-- **`CONFIG_PREALLOC_RX_SKB=n`.** With it, firmware init fails with `-110`. Keep the preallocated pool and fix the drain instead.
-- **Firmware power save** (`ps_on=0`). No effect on the leak.
-
-With the patch, a 110 s `ping -I wlx<mac>` to the gateway lost 0 packets, and so did a 4000-packet flood (`ping -f -s 1472`). The buffer pool never ran out.
 
 ## Recommendations
 

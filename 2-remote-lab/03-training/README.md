@@ -7,7 +7,8 @@ their download scripts are the worked examples. Plan and rationale:
 
 ## Guide
 
-**0. Environment (once).** Everything runs in `~/build-openvino-dev/openvino_env` (torch 2.5.1+cu118,
+**0. Environment (once).** Everything runs in `~/build-openvino-dev/openvino_env`, the venv that
+[1-01](../../docs/guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 3 step 13 creates (it is `OPENVINO_PY` in `lab.env`). Add to it (torch 2.5.1+cu118,
 openvino 2024.6.0, plus `huggingface_hub cairosvg requests`); other versions may fail the lab's
 model check. An NVIDIA GPU is assumed (`train.py` uses CUDA). Then fetch COCO, which every model
 uses for its `none` class:
@@ -108,7 +109,7 @@ cd fruits-360 && git sparse-checkout set --no-cone --stdin < ../../fruits360-fol
 - `nn.AdaptiveAvgPool2d(1)` exports as ReduceMean and `nn.AvgPool2d(7)` (stride 7) hits "Pool
   strides exceed maximum (4, 4)" — either one drops the pool *and everything after it* to the CPU.
   `AvgPool2d(7, stride=1)` keeps the whole network on the FPGA except Softmax.
-- `ARCH` is already an environment variable on this host (`arm64`); scripts use `DLA_ARCH`.
+- The scripts use `DLA_ARCH`, not `ARCH`: some shells already set `ARCH` (for example to `arm64`).
 - Fruits-30 claims 224×224 but ships full-size photos (some > 2 MiB); demo copies are downscaled.
 - `make_flags.py` is imported by `get_flag_photos.py` / `split_flag_real.py` for the country list,
   so its generator body is under `if __name__ == "__main__"`.

@@ -6,7 +6,7 @@ This guide gives the DE25-Nano a network uplink through a USB Wi-Fi dongle. The 
 
 **Time:** the driver cross-build, plus about 6 minutes to send the 1 MB driver package over the serial cable.
 
-**How to use it:** on a fresh board with no network, follow the [Quick path](#quick-path-a-fresh-board-with-only-the-usb-serial-cable-verified-2026-11-19). Sections 1 to 8 explain each part in detail. Read "Notes / gotchas" at the end if the link drops.
+**How to use it:** on a fresh board with no network, follow the [Quick path](#quick-path-a-fresh-board-with-only-the-usb-serial-cable). Sections 1 to 8 explain each part in detail. Read "Notes / gotchas" at the end if the link drops.
 
 Tested on board-01: kernel `6.12.11-gd7d192a9ddd9-dirty`, Ubuntu 22.04 aarch64.
 
@@ -29,17 +29,17 @@ If the VID:PID differs from `a69c:5723`, search `"<vid>" "<pid>" aic8800 wifi
 dongle linux` before assuming the steps below apply verbatim — mode-switch
 commands and target PIDs vary by chip sub-variant (D80 vs DC vs M40, etc).
 
-## Quick path: a fresh board with only the USB serial cable (verified 2026-11-19)
+## Quick path: a fresh board with only the USB serial cable
 
 Read this first if your board runs the **stock Terasic SD image** and has **no network at all**. The steps below it (1–8) explain each part in detail; this section is the order to do them in, with the traps we hit. Terms:
 
-- **Workstation**: the Linux PC that holds the kernel source and builds the driver (`mender-host` in our lab). **Board**: the DE25-Nano.
-- **Serial console**: the USB cable from the board's UART port to your PC. It gives you a text login to the board with no network. On Windows find its COM port in Device Manager → Ports (our board showed two; the working one was `COM5`). Open it at **115200 baud, 8N1** with PuTTY (Connection type: Serial). Press Enter; you should see `login:`. Log in as `terasic` with `<BOARD_PASSWORD>`. If you see nothing, try the other COM port.
+- **Lab PC**: the Linux PC that holds the kernel source, builds the driver and holds the serial cable. **Board**: the DE25-Nano.
+- **Serial console**: the USB cable from the board's UART port to the lab PC. It gives you a text login to the board with no network. Open it at **115200 baud, 8N1**, for example `picocom -b 115200 /dev/ttyUSB0`. Press Enter; you should see `login:`. Log in as `terasic` with `<BOARD_PASSWORD>`. The board may show two ports. If you see nothing, try the other one.
 - **`sudo`** asks for the password. If a command ever seems to hang or `sudo` says "incorrect password", press Ctrl-C a few times and retry; a half-typed password prompt swallows the next lines you send.
 
-**1. Build the two driver files on the workstation.** Follow step 4A (clone, apply `aic8800d80-de25nano.patch`, run `make` with `KBUILD_EXTRA_SYMBOLS`). Result: `aic_load_fw.ko` and `aic8800_fdrv.ko`.
+**1. Build the two driver files on the lab PC.** Follow step 4A (clone, apply `aic8800d80-de25nano.patch`, run `make`). Result: `aic_load_fw.ko` and `aic8800_fdrv.ko`. With the kernel tree from 1-03a (which built all modules) plain `make` works; `KBUILD_EXTRA_SYMBOLS` is needed only for a tree whose `Module.symvers` lacks `cfg80211`.
 
-**2. Fix the "-dirty" version tag.** The build prints `vermagic=6.12.11-gd7d192a9ddd9-dirty`. Check what the board reports with `uname -r` on the board. The stock image says `6.12.11-gd7d192a9ddd9` (no `-dirty`). The kernel refuses modules whose tag differs, with `modprobe: ERROR: could not insert 'aic_load_fw': Exec format error` and `dmesg` showing `version magic ... should be ...`. Remove the `-dirty` text from the `.ko` files without changing their size (run on the workstation, in the folder holding the `.ko` files):
+**2. Match the version tag, then pack.** The build prints `vermagic=6.12.11-gd7d192a9ddd9-dirty`. Check what the board reports with `uname -r` on the board. An image built with [1-03a](../1-coredla-bringup/1-03a-sdcard-image-guide.md) reports the same `-dirty` tag: skip the strip below and go straight to the `aarch64-linux-gnu-strip` and `tar` lines. The stock Terasic image says `6.12.11-gd7d192a9ddd9` (no `-dirty`). The kernel refuses modules whose tag differs, with `modprobe: ERROR: could not insert 'aic_load_fw': Exec format error` and `dmesg` showing `version magic ... should be ...`. Remove the `-dirty` text from the `.ko` files without changing their size (run on the workstation, in the folder holding the `.ko` files):
 
 ```bash
 python3 - aic_load_fw.ko aic8800_fdrv.ko <<'EOF'
@@ -53,16 +53,17 @@ for f in sys.argv[1:]:
 EOF
 strings aic8800_fdrv.ko | grep ^vermagic     # must now match `uname -r` on the board, no "-dirty"
 aarch64-linux-gnu-strip --strip-debug *.ko
-tar czf aicpkg.tgz aic_load_fw.ko aic8800_fdrv.ko aic8800D80 aic.rules   # firmware folder + udev rule come from the repo's fw/ and tools/
+cp -r <aic8800d80 clone>/fw/aic8800D80 <aic8800d80 clone>/tools/aic.rules .   # from the driver repository, not this one
+tar czf aicpkg.tgz aic_load_fw.ko aic8800_fdrv.ko aic8800D80 aic.rules
 md5sum aicpkg.tgz
 ```
 
-**3. Send the package through the serial cable** (step 5 explains why). On the workstation or your PC, with `pip install pyserial` done, save as `push.py` and run `python push.py aicpkg.tgz` with the board console logged in and **no other program (PuTTY) holding the COM port**. Takes about 6 minutes for 1 MB; change `COM5` to your port.
+**3. Send the package through the serial cable** (step 5 explains why). On the lab PC, with `pip install pyserial` done, save as `push.py` and run `python3 push.py aicpkg.tgz` with the board console logged in and **no other program (such as `picocom`) holding the serial port**. Takes about 6 minutes for 1 MB; change `/dev/ttyUSB0` to your port.
 
 ```python
 import sys, time, base64, hashlib, serial
 data = open(sys.argv[1], "rb").read()
-s = serial.Serial("COM5", 115200, timeout=0.2, xonxoff=True)
+s = serial.Serial("/dev/ttyUSB0", 115200, timeout=0.2, xonxoff=True)
 def rd(t):
     end = time.time() + t
     while time.time() < end:
@@ -93,9 +94,9 @@ sudo modprobe aic8800_fdrv; sleep 8; ip -br a                # a wlx<mac> interf
 
 **5. Join WiFi** (step 7): `sudo nmcli device wifi connect "<SSID>" password "<password>" ifname wlx<mac>`, then `ping -c3 1.1.1.1`.
 
-**6. Set the clock before anything uses HTTPS.** The stock board starts in 2023 and downloads fail certificate checks. On your PC run `date -u '+%Y-%m-%d %H:%M:%S'` (Git Bash) and on the board: `sudo date -u -s '<that value>'`.
+**6. Set the clock before anything uses HTTPS.** The stock board starts in 2023 and downloads fail certificate checks. On the lab PC run `date -u '+%Y-%m-%d %H:%M:%S'` and on the board: `sudo date -u -s '<that value>'`.
 
-**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with [2-05-mender-ota-tailscale](2-05-mender-ota-tailscale.md) section 2.1.
+**7. The stock image has no `curl`**, which the Tailscale installer needs: `sudo apt-get update && sudo apt-get install -y curl`. Then continue with [0-4-board](../0-setup/0-4-board.md) section C (Tailscale).
 
 ## 1. Install tools on the board
 
@@ -136,7 +137,7 @@ ls -la /lib/modules/$(uname -r)/build
 
 On board-01 this symlink points to
 `/home/<user>/coredla_work/de25_nano_bringup/linux` — a path that only
-exists on the build workstation, not on the board itself (the kernel was
+exists on the lab PC, not on the board itself (the kernel was
 cross-built there and only the compiled kernel/modules were deployed). That
 tree's git commit (`git log -1`) matches the `-g<hash>` suffix in `uname -r`,
 and it already has `.config`, `Module.symvers`, `vmlinux`, `System.map` in
@@ -147,9 +148,9 @@ If you're on a different board/setup where this symlink is valid on the board
 itself, you can build natively on-device instead of cross-compiling (skip to
 step 4B).
 
-## 4A. Cross-compile the driver on the workstation (what was done)
+## 4A. Cross-compile the driver on the lab PC
 
-On the workstation (not the board), with the matching kernel source tree at
+On the lab PC (not the board), with the matching kernel source tree at
 `$KDIR`:
 
 ```bash
@@ -157,6 +158,7 @@ On the workstation (not the board), with the matching kernel source tree at
 sudo apt install -y crossbuild-essential-arm64   # provides aarch64-linux-gnu-gcc
 
 git clone https://github.com/Xanderful/aic8800d80.git
+git -C aic8800d80 checkout d595fdd   # the commit we tested; the repository patch applies to it
 cd aic8800d80/drivers/aic8800
 
 KDIR=/home/<user>/coredla_work/de25_nano_bringup/linux
@@ -285,16 +287,17 @@ With this in place the `pkt_len > 1600` line stops appearing at all — on
 de25-nano a 95-packet ping plus a 4000-packet full-MTU flood produced zero of
 them (it was 23 per connection attempt before).
 
-### Shortcut: apply both patches from the saved patch file
+### Shortcut: apply all three patches from the saved patch file
 
 All three patches (the `cfg80211_cac_event` guard, the RX pool fix and the
-walker bound) are captured in
-`de25_nano_bringup/aic8800d80-de25nano.patch`. From a fresh clone:
+walker bound) are in this repository at
+`1-coredla-bringup/02-sdcard-image/patches/aic8800d80-de25nano.patch`. From a fresh clone:
 
 ```bash
 git clone https://github.com/Xanderful/aic8800d80.git
 cd aic8800d80
-git apply /home/<user>/coredla_work/de25_nano_bringup/aic8800d80-de25nano.patch
+git checkout d595fdd
+git apply <repo>/1-coredla-bringup/02-sdcard-image/patches/aic8800d80-de25nano.patch
 cd drivers/aic8800
 make KDIR=$KDIR ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
 ```
@@ -326,7 +329,7 @@ push the whole payload down the serial console instead of `scp` — roughly
 11 KB/s, so a stripped, gzipped payload is worth the trouble:
 
 ```bash
-# workstation: strip debug info and pack modules + firmware + udev rule
+# lab PC: strip debug info and pack modules + firmware + udev rule
 aarch64-linux-gnu-strip --strip-debug aic8800_fdrv.ko aic_load_fw.ko   # 2.5M -> 707K
 tar czf aicpkg.tgz aic8800_fdrv.ko aic_load_fw.ko aic8800D80/ aic.rules  # ~1 MB
 ```
@@ -345,7 +348,7 @@ against the host's. At 115200 the ~1.4 MB of base64 takes about two minutes;
 send it in slices if your tooling caps command runtime. Unpack into `/tmp` on
 the board and continue with the install commands below.
 
-With networking available, from the workstation:
+With networking available, from the lab PC:
 
 ```bash
 KVER=6.12.11-gd7d192a9ddd9-dirty   # match the board's `uname -r`
@@ -380,7 +383,7 @@ sudo modprobe aic_load_fw
 sudo modprobe aic8800_fdrv
 sleep 3
 lsmod | grep aic
-ip link   # look for wlx<mac>, e.g. wlx6c1ff78b5bf8
+ip link   # look for wlx<mac>
 ```
 
 Check `dmesg | tail -40` for firmware load messages
@@ -506,13 +509,6 @@ nmcli device status    # should reconnect automatically if using nmcli's saved c
   drops and made no measurable difference (the walker-bound patch is what fixed
   those), but it is the parameter set the board was validated with, so it stays
   until someone retests the default (`2`) under load.
-- **Board 02 (`de25-nano`) status, 2026-08-24:** built and deployed over the
-  serial console with no Ethernet, joined `eduroam` (5 GHz, 802.1X
-  PEAP/MSCHAPv2), `10.192.28.247/21`. Sustained test: 95 pings to the gateway
-  at 1 s intervals, 0% loss (well past the ~72 s point where the unpatched
-  driver dies), then 4000 packets of `ping -f -s 1472`, 0% loss, with zero
-  `rxbuff` and zero `pkt_len > 1600` lines in `dmesg`. The reboot/replug
-  persistence path (udev rule) has not been exercised on this board yet.
 - **RX-leak patch is mandatory (step 4A, second patch).** A driver built from
   stock source associates but silently loses the receive path ~72s later; it is
-  not optional. See `de25_nano_bringup/aic8800d80-de25nano.patch`.
+  not optional. See `1-coredla-bringup/02-sdcard-image/patches/aic8800d80-de25nano.patch`.

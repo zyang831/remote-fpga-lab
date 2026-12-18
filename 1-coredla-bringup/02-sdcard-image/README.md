@@ -1,6 +1,6 @@
 # 02-sdcard-image: SD image sources
 
-Sources that [1-02a-sdcard-image-guide](../../docs/guides/1-coredla-bringup/1-02a-sdcard-image-guide.md) uses to build the board's SD image.
+Sources that [1-03a-sdcard-image-guide](../../docs/guides/1-coredla-bringup/1-03a-sdcard-image-guide.md) uses to build the board's SD image.
 
 | folder | contents |
 |---|---|

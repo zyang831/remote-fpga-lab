@@ -32,7 +32,7 @@ install -m 644 "$SRC/config/coredla-modules-load.conf" /etc/modules-load.d/cored
 
 # swap - 683 MB usable with mem=768M, dla_benchmark peaks ~475 MB RSS
 if ! swapon --show | grep -q /swapfile; then
-  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  dd if=/dev/zero of=/swapfile bs=1M count=2048 && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 

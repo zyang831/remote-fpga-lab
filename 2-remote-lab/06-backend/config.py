@@ -34,6 +34,8 @@ BOARD_STREAM_URL = os.environ["BOARD_STREAM_URL"]  # default in lab.env
 DTB_PATH = BASE_DIR / "assets" / "my_overlay.dtb"
 GHRD_RBF_PATH = BASE_DIR / "assets" / "ghrd.core.rbf"
 UPLOADS_DIR = BASE_DIR / "uploads"
+# ssh multiplexing socket: a Unix socket path must stay under ~108 bytes, so not under the repo (a deep checkout overflows it)
+SSH_CONTROL_PATH = f"/tmp/fpga-lab-ssh-{os.getuid()}-%C"
 # fpga-reconfig artifact whose payload is only a `restore` file: the board puts its
 # idle (last good model) design back. Built once, see docs/archive/OTA_HARDENING_PLAN.md step 4.
 RESTORE_ARTIFACT = os.environ.get("RESTORE_ARTIFACT", "fpga-restore-v1")
@@ -41,7 +43,7 @@ RELEASE_RETRIES = 10
 RELEASE_RETRY_SECONDS = 30
 
 # Phase 1 (edge AI demo): inference goes over ssh to the board's dla-server
-# spool, never through Mender. Key auth as terasic, see docs/guides/2-remote-lab/2-04-board-inference-services.md.
+# spool, never through Mender. Key auth as terasic, see docs/guides/0-setup/0-4-board.md section B.
 BOARD_SSH = os.environ["BOARD_SSH"]  # default in lab.env
 BOARD_SPOOL = os.environ.get("BOARD_SPOOL", "/var/lib/dla/spool")
 BOARD_MODEL_DIR = os.environ.get("BOARD_MODEL_DIR", "/var/lib/dla/model")

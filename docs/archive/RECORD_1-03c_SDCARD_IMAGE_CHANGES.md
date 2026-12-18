@@ -1,9 +1,9 @@
 # Record: changes made to the SD image after the first build
 
-> **You do not need this page to build the image.** [1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md) already includes every change listed here. This page records what was changed on top of the first baseline image, and why.
+> **You do not need this page to build the image.** [1-03a-sdcard-image-guide](../guides/1-coredla-bringup/1-03a-sdcard-image-guide.md) already includes every change listed here. This page records what was changed on top of the first baseline image, and why.
 
 
-`1-02b-sdcard-bsp-build.md` §9 documents how the *first* image was assembled.
+`1-03b-sdcard-bsp-build.md` §9 documents how the *first* image was assembled.
 It does not document what was changed afterwards. This file covers that
 delta.
 
@@ -77,7 +77,7 @@ Load order matters: `altera-msgdma.ko` before `msgdma_userio.ko`.
   workaround for the board rootfs (Ubuntu 22.04, glibc 2.35) being older
   than what the SDK links against. Binaries run via
   `./sdklibs/ld-linux-aarch64.so.1 --library-path ./sdklibs:. ./dla_benchmark`
-  (see `1-03a-runtime-build.md` §§ on `sdklibs`).
+  (see `1-02b-runtime-build.md` §§ on `sdklibs`).
 - `resnet-50-tf/` — compiled models `resnet50_nosoftmax.bin`,
   `resnet50_softmax.bin` (147 MB each), `AGX5_Small_*.arch`, sample images
 

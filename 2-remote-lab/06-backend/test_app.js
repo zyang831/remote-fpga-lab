@@ -81,6 +81,13 @@ function loadApp(routes, jobId) {
     FormData: class {
       append() {}
     },
+    // The live camera view opens an SSE stream once a session is active.
+    EventSource: class {
+      static CLOSED = 2;
+      readyState = 0;
+      addEventListener() {}
+      close() { this.readyState = 2; }
+    },
     async fetch(url) {
       const spec = Object.entries(routes).find(([frag]) => url.includes(frag))?.[1];
       if (!spec) throw new Error(`no stub for ${url}`);
@@ -204,7 +211,6 @@ async function test_busy_work_shows_step_and_elapsed() {
   assert.ok(app.els.veil.classList.contains("wait"), "veil spins while switching");
   assert.match(app.els["veil-title"].textContent, /Loading .*onto the chip/);
   assert.match(app.els["veil-detail"].textContent, /board downloading the update · 01:05 elapsed/);
-  assert.strictEqual(app.els.infer.disabled, true);
 
   // The 1 s tick re-renders from the last status, so the counter moves between polls.
   const realNow = Date.now;

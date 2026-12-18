@@ -22,6 +22,7 @@ systemd units, scripts, Mender update modules and device-tree sources for the bo
 | `socfpga_agilex5_de25_nano.nodla.dts` | compiled to the FAT partition | base device tree without the DLA nodes. The overlay adds them. |
 | `boot.txt` | compiled to `boot.scr.uimg` on the FAT partition | U-Boot boot script |
 | `test_fpga_stuck_detector.sh` | not installed | test for `fpga-stuck-detector.sh` |
+| `board_bootstrap.py`, `test_board_bootstrap.py` | not installed (runs on the lab PC) | gives a fresh board Wi-Fi and SSH over the serial cable, see [0-4-board](../../docs/guides/0-setup/0-4-board.md). The test uses a simulated board. |
 
 ## Before you run `board_setup.sh`
 
@@ -30,15 +31,19 @@ systemd units, scripts, Mender update modules and device-tree sources for the bo
 ```bash
 cd 2-remote-lab/04-board-services
 dtc -@ -I dts -O dtb -o overlay_dla.dtbo overlay_dla.dts
-dtc -I dts -O dtb -o socfpga_agilex5_de25_nano.nodla.dtb socfpga_agilex5_de25_nano.nodla.dts
+dtc -@ -I dts -O dtb -o socfpga_agilex5_de25_nano.nodla.dtb socfpga_agilex5_de25_nano.nodla.dts
 mkimage -A arm64 -O linux -T script -C none -a 0 -e 0 -n "DE25 Nano boot script" -d boot.txt boot.scr.uimg
 ```
 
-Then copy the folder to the board and run, as root:
+Both `dtc` commands need `-@`. Without it the base device tree has no symbols, the overlay cannot resolve `&intc`, and `coredla-fpga` fails with `echo: I/O error` (dmesg: `OF: resolver: no symbols in root of device tree`).
+
+Then copy the folder to the board (the board has no `rsync`) and run `board_setup.sh` as root. `MENDER_URL` sets your server in `/etc/mender/mender.conf`; without it the file keeps the placeholder:
 
 ```bash
-./board_setup.sh
-reboot
+tar cf - --exclude __pycache__ . | ssh terasic@coredla 'mkdir -p ~/board-services && tar xf - -C ~/board-services'
+ssh -t terasic@coredla 'sudo env MENDER_URL=https://<host>.<tailnet>.ts.net ~/board-services/board_setup.sh && sudo reboot'
 ```
 
-The DLA bitstream itself is not in the repository. Put it at `$DLA_RBF` (see [NOT_INCLUDED.md](../../docs/NOT_INCLUDED.md)). On first install, `board_setup.sh` takes the boot bitstream from `/mnt/fat/golden_top.core.rbf`.
+It mounts the FAT partition at `/mnt/fat` itself. After the reboot, `systemctl is-active coredla-fpga` prints `active` and `/dev/uio0` exists. The apt step prints `Could not execute systemctl` once; that is harmless.
+
+The DLA bitstream itself is not in the repository. Put it at `$DLA_RBF` (see [NOT_INCLUDED.md](../../docs/NOT_INCLUDED.md)). On first install, `board_setup.sh` takes the boot bitstream from `/mnt/fat/golden_top.core.rbf`, which [1-01](../../docs/guides/1-coredla-bringup/1-01-fabric-coredla-runbook.md) Phase 3 step 14 puts there: do the bring-up first.

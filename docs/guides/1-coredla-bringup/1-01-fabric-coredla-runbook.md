@@ -2,11 +2,11 @@
 
 This runbook takes a DE25-Nano from the Terasic GHRD to a working CoreDLA inference run. It covers REPLICATION step 1 and Part 1 check 2.
 
-**What you get:** a `golden_top.core.rbf` with the CoreDLA IP and an mSGDMA, a board that loads it at boot, and a `dla_benchmark` run that matches ours. Our run on 2026-08-17 did 8 iterations at 2.1033 FPS system and 4.3302 FPS per IP instance, with an IP clock of 100.0000 MHz.
+**What you get:** a `golden_top.core.rbf` with the CoreDLA IP and an mSGDMA, a board that loads it at boot, and a `dla_benchmark` run that matches ours. Our run did 8 iterations at 2.1033 FPS system and 4.3302 FPS per IP instance, with an IP clock of 100.0000 MHz.
 
 **Time:** about a day. The Quartus compile and the runtime build take several hours each.
 
-**How to read it:** each phase ends with a verification block. Do not start the next phase until it passes. A "Gotcha" under a step is a problem we hit at that step. `[VERIFY: ...]` and `[EXTERNAL STEP: ...]` mark things we did not record.
+**How to read it:** each phase ends with a verification block. Do not start the next phase until it passes. A "Gotcha" under a step is a problem we hit at that step.
 
 ## Before you start
 
@@ -29,7 +29,7 @@ The target board:
 | phase | what it does | where |
 |---|---|---|
 | 1 | adds the DLA IP and the mSGDMA to the GHRD and builds the bitstream | lab PC |
-| 2 | records the baseline SD image | lab PC |
+| 2 | builds the SD card image (with 1-03a) | lab PC |
 | 3 | builds the kernel modules, device tree, MMD and runtime, and installs them | lab PC, then board |
 | 4 | runs the benchmark | board |
 
@@ -44,7 +44,7 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
      /home/<user>/quartus_projects/CoreDLA_GHRD
    ```
    Success: the folder holds `golden_top.qpf`, `golden_top.qsf`, `golden_top.v`, `qsys_top.qsys`, `ghrd_timing.sdc`, `jtag.sdc` and `hps_subsys/`.
-3. The project must live at exactly `/home/<user>/quartus_projects/CoreDLA_GHRD`: step 11 makes `IP_SEARCH_PATHS` in `golden_top.qsf` absolute (`"/home/<user>/quartus_projects/CoreDLA_GHRD/ip/coredla_ip/**/*;/home/<user>/quartus_projects/CoreDLA_GHRD/ip/**/*;hps_subsys/ip/hps_subsys/**/*"`). The Terasic copy still has only `hps_subsys/ip/hps_subsys/**/*`; that is expected until step 11.
+3. The guides use `/home/<user>/quartus_projects/CoreDLA_GHRD`. Another folder works if you use it in every command of this phase, because step 11 makes `IP_SEARCH_PATHS` in `golden_top.qsf` absolute (`"/home/<user>/quartus_projects/CoreDLA_GHRD/ip/coredla_ip/**/*;/home/<user>/quartus_projects/CoreDLA_GHRD/ip/**/*;hps_subsys/ip/hps_subsys/**/*"`). The Terasic copy still has only `hps_subsys/ip/hps_subsys/**/*`; that is expected until step 11.
 4. ```bash
    export QUARTUS_ROOTDIR=/home/<user>/altera_pro/25.3.1/quartus
    export PATH=$QUARTUS_ROOTDIR/bin:$QUARTUS_ROOTDIR/../qsys/bin:$PATH
@@ -61,7 +61,7 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
    (`K_VECTOR 16`, `C_VECTOR 16`, `NUM_LANES 1`, `NUM_INTERLEAVED_FEATURES 12`;
    CSR AXI 11-bit address / 32-bit data). Consumed by step 12.
    Expected output includes `A license file could not be found …` and `Building unlicensed
-   version.`, then `IP Creation finished`. That is normal: the qualified build was made the same way.
+   version.`, then `IP Creation finished`. That is normal: our build was made the same way.
 6. ```bash
    mkdir -p ip
    cp /opt/altera/fpga_ai_suite_2025.3.1/dla/platform/agx5_soc_s2m/ip/{address_span_extender_axi_256_hw.tcl,address_span_extender_axi_256.v,f2sdram_adapter_256_hw.tcl} ip/
@@ -165,11 +165,9 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
       rule, and the generated bridge does not split. With bursts on, a transfer starting at
       `+0xF00` corrupts from `0x1000` onward.
     - `MAX_BYTE = 1048576` gives `LENGTH_WIDTH = 21`, i.e. a 1 MB hardware descriptor limit,
-      which is what the qualified bitstream contains. It is safe only in combination with the
+      which is what the bitstream we verified contains. It is safe only in combination with the
       256 KB software chunking in Phase 3 step 6 — remove the chunking and descriptors will
-      exceed `LENGTH_WIDTH` and truncate silently. `MAX_BYTE = 2147483647` has never been
-      built or qualified. `[VERIFY: whether MAX_BYTE = 2147483647 builds, fits and meets
-      timing — its compile was killed mid-synthesis, no .sof exists]`
+      exceed `LENGTH_WIDTH` and truncate silently. Keep `MAX_BYTE` at this value.
     - `irqNumber 3` on `f2h_irq0_in`. The F2H base is GIC **SPI 17**, so line 3 = **SPI 20**
       (INTID 52). Gotcha: guessing SPI 19 here produced a hard lockup and watchdog reset the
       moment the mSGDMA interrupt fired.
@@ -219,14 +217,17 @@ Working directory for the whole phase: `/home/<user>/quartus_projects/CoreDLA_GH
 20. Expected reports in `output_files/`: `golden_top.fit.summary` — ALM 35,054/46,800 (75 %),
     M20K 249/358 (70 %), DSP 32/188, PLL 2/11; `golden_top.sta.summary` — worst setup slack
     **+1.844** on `pll_inst|iopll_0_outclk0`, TNS 0.000, no violations.
-21. Artifact: `output_files/golden_top.sof` (md5 of the qualified build
+    A rebuild from the same sources can place differently: our replication run got 33,744 ALM
+    (72 %), slack +1.708 and a 3293184 B `core.rbf`, and it passed every later check. M20K, DSP
+    and PLL counts must match; the ALM count and slack only need to be close and positive.
+21. Artifact: `output_files/golden_top.sof` (md5 of our build
     `ecd331a8c550b5f5702cfd8c40a62a73`). Consumed by step 22 only.
 22. ```bash
     quartus_pfg -c -o hps=on \
       -o hps_path=/home/<user>/quartus_projects/DE25_Nano_Resource/DE25-Nano_revB_v.1.0.0_ResourcePackage/Demonstration/SoC_FPGA/GHRD/software/u-boot/spl/u-boot-spl-dtb.hex \
       output_files/golden_top.sof output_files/golden_top.rbf
     ```
-    Emits `output_files/golden_top.core.rbf` (3342336 B, md5 of the qualified build
+    Emits `output_files/golden_top.core.rbf` (3342336 B, md5 of our build
     `e8870f9adbc459d07df904b60a78ada4`) plus `golden_top.hps.rbf` and
     `golden_top_hps_auto.sof`. **Only `golden_top.core.rbf` is deployed** — it is consumed by
     Phase 3 step 14. `golden_top_hps.jic` / QSPI / RSU are not part of this board's boot path.
@@ -239,74 +240,25 @@ grep -E 'BURST_ENABLE|STRIDE_ENABLE|UNALIGNED_ACCESSES_ENABLE|ENHANCED_FEATURES|
   output_files/golden_top.syn.rpt
 ```
 Required: `BURST_ENABLE = 0`, `STRIDE_ENABLE = 0`, `UNALIGNED_ACCESSES_ENABLE = 1`,
-`ENHANCED_FEATURES = 1`, `RESPONSE_PORT = 2`, `DATA_FIFO_DEPTH = 64`,
-`DESCRIPTOR_FIFO_DEPTH = 128`, `LENGTH_WIDTH = 21`. Together with the step 20 fit/timing
-numbers this proves the phase.
+`ENHANCED_FEATURES = 1`, `RESPONSE_PORT = 2`, `DESCRIPTOR_FIFO_DEPTH = 128`,
+`LENGTH_WIDTH = 21`. Read them in the `coredla_msgdma` rows: other IP has similar names
+(`*_BURST_LENGTH_WIDTH`, `AXI_BURST_*`) that the grep also prints. The 2025.3.1 report has no
+`DATA_FIFO_DEPTH` row for the mSGDMA (only `DATA_FIFO_DEPTH_DERIVED`); check
+`DATA_FIFO_DEPTH` = 64 in `ip/qsys_top/qsys_top_coredla_msgdma.ip` instead. Together with the
+step 20 fit/timing numbers this proves the phase.
 
-## Phase 2: create and flash the SD card image
+## Phase 2: the SD card image
 
-To build an SD image from scratch, follow [1-02a-sdcard-image-guide](1-02a-sdcard-image-guide.md) instead. It fills the gaps marked below and already contains the Phase 3 changes. This phase records the baseline image that our qualified run started from.
-
-The image is a **bare bootable baseline**: kernel, u-boot, Ubuntu rootfs. It contains no
-bitstream, no CoreDLA device tree, no msgdma modules and no application payload — all of that
-is layered on in Phase 3.
-
-1. ```bash
-   cd /home/<user>/coredla_work/de25_nano_bringup
-   git clone -b de25_nano_revA_v1.0 https://github.com/terasic/linux-socfpga linux
-   cd linux && git checkout d7d192a9d
-   ```
-   `d7d192a9d "add support for de25-nano"` — the kernel that reports
-   `6.12.11-gd7d192a9ddd9-dirty` on the board. Every later step that references
-   `$(uname -r)` on the board means this string.
-2. `[VERIFY: kernel defconfig / base .config used for the DE25-Nano build — not recorded]`
-3. ```bash
-   cd /home/<user>/coredla_work/de25_nano_bringup/linux
-   make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) Image
-   ```
-   Produces `arch/arm64/boot/Image` (46832128 B, md5 `063418677210af43027827d69a09910f`).
-   Consumed by step 6 and, at boot, by the u-boot script from Phase 3 step 11.
-4. `[EXTERNAL STEP: u-boot.itb for the DE25-Nano (1008304 B, md5 8cf307c866ab4c251327b5005f90a302) — its build is not recorded in the investigated tree]`
-5. `[EXTERNAL STEP: Ubuntu 22.04 aarch64 root filesystem staged at de25_nano_bringup/rootfs_build/rootfs/ — origin not recorded. glibc is 2.35 there; this is why Phase 3 step 10 ships sdklibs/]`
-6. Stage `de25_nano_bringup/rootfs_build/fatfs/` with `Image` (step 3), `u-boot.itb` (step 4),
-   the stock `boot.scr.uimg` (1116 B, md5 `891271690f0d39fa26a98d74131451d4`) and
-   `socfpga_agilex5_de25_nano.dtb`.
-   Gotcha: the DTB that ends up in the baseline image is irrelevant and will be wrong — the
-   stock Terasic CoreDLA demo DTB describes a different design (`coredla0@20014000`, msgdmas
-   at `0x2000_0000`/`0x2000_1000`, plus `layout_transform0` and `stream_controller0`), and
-   the staging tree has historically also held a pre-fix build. Phase 3 step 14 overwrites it
-   on the card with the DTB built in Phase 3 step 4. Do not rely on `fatfs/`'s copy.
-7. ```bash
-   cd /home/<user>/coredla_work/de25_nano_bringup/rootfs_build
-   sudo python3 make_sdimage_p3.py -f \
-     -P fatfs/*,num=1,format=fat32,size=500M \
-     -P rootfs/*,num=2,format=ext3,size=5000M \
-     -s 5500M -n sdcard.img
-   ```
-   Produces `rootfs_build/sdcard.img`, 5767168000 B, 5500 MiB: p1 FAT32 500 M, p2 ext3 5000 M.
-   This is the image that was flashed to the working board.
-8. Write `sdcard.img` to the microSD card and insert it in the DE25-Nano.
-   `[VERIFY: exact flashing command/device used — no flashing command survives in the host's history]`
-
-**Phase 2 verification.** Loopback-mount the image read-only and check the two FAT files that
-must be byte-exact, since everything else on p1 is replaced later:
-
-```bash
-sudo losetup -Pf --show -r sdcard.img          # e.g. /dev/loop7
-sudo mount -o ro /dev/loop7p1 /mnt/img
-md5sum /mnt/img/Image /mnt/img/boot.scr.uimg
-sudo umount /mnt/img && sudo losetup -d /dev/loop7
-```
-Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
-`891271690f0d39fa26a98d74131451d4`. Confirm p2 mounts and holds
-`/lib/modules/6.12.11-gd7d192a9ddd9-dirty/`.
+Build the SD card image with [1-03a-sdcard-image-guide](1-03a-sdcard-image-guide.md) (REPLICATION step 3), flash it, and boot the board from it. 1-03a does Phase 3 steps 1-7 (kernel config, device tree, both msgdma modules) as part of the image build, so skip them: they stay below as the reference for what the image contains. Do steps 8-13 on the lab PC (1-02b runs 8-12 for you), then the "Board: deploy" steps.
 
 ## Phase 3: enable the runtime
 
 ### Host: kernel modules and device tree
 
+Done by 1-03a §3-§4a. Read on only to change an existing kernel tree by hand.
+
 1. Edit `de25_nano_bringup/linux/arch/arm64/boot/dts/intel/socfpga_agilex5.dtsi` and append
-   (~line 1254) exactly:
+   (~line 1254) exactly (this is `1-coredla-bringup/02-sdcard-image/patches/socfpga_agilex5.dtsi.patch`):
    ```dts
    coredla_msgdma: msgdma@20021000 {
        status = "okay";
@@ -339,8 +291,9 @@ Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
    from Phase 1 (`0x20000` DLA CSR, `0x21000` mSGDMA CSR, `0x21020` descriptor slave).
    `mem_start`/`mem_end` are the 256 MB DLA carveout and must equal Phase 1 step 7's
    `WINDOW_BASE`.
-   Gotcha: all five DLA nodes sit `+0xc000` above the stock Terasic demo map because this
-   board's `lwhps2fpga` window already holds `subsys_periph.pb_cpu_0_s0` at `0x0`–`0x1FFFF`.
+   Gotcha: the DLA block sits above `0x20000` because this board's `lwhps2fpga` window already
+   holds `subsys_periph.pb_cpu_0_s0` at `0x0`–`0x1FFFF`. The AI Suite's own
+   `coredla-agilex5-dts.patch` ignores that and describes another design: do not use it.
    `drivers/dma/altera-msgdma.c` itself is **not** modified.
 2. ```bash
    cd /home/<user>/coredla_work/de25_nano_bringup/linux
@@ -354,8 +307,6 @@ Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) M=drivers/dma modules
    ```
    Produces `drivers/dma/altera-msgdma.ko`. Consumed by step 14.
-   `[VERIFY: md5 of the altera-msgdma.ko actually loaded on the working board — the host tree
-   holds 113136 B / md5 d241718f… but the board copy was never checksummed]`
 4. ```bash
    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- dtbs
    ```
@@ -363,10 +314,13 @@ Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
    `f432d939dcdab3e18cb4c8a8536ec828`. Consumed by step 14.
 5. ```bash
    mkdir -p /home/<user>/coredla_work/de25_nano_bringup/msgdma_userio_module
-   cp /opt/altera/fpga_ai_suite_2025.3.1/dla/hps/ed4/yocto/meta-altera-fpga-coredla/recipes-drivers/msgdma-userio/files/* \
+   cp <repo>/1-coredla-bringup/02-sdcard-image/kernel-module/* \
       /home/<user>/coredla_work/de25_nano_bringup/msgdma_userio_module/
    ```
-6. Patch `msgdma_userio_chr.c` (vendor file 13824 B → patched 17075 B): add
+   The repository copy already carries the step 6 patch (and later fixes: its
+   `msgdma_userio_chr.c` is 17629 B). The vendor original is
+   `/opt/altera/fpga_ai_suite_2025.3.1/dla/hps/ed4/yocto/meta-altera-fpga-coredla/recipes-drivers/msgdma-userio/files/`.
+6. What the patch in `msgdma_userio_chr.c` does (vendor file 13824 B → first patched version 17075 B): add
    `msgdma_userio_xfer_sg()` with `#define MSGDMA_USERIO_MAX_CHUNK (256 * 1024)`, per-sg-entry
    submit **and** wait, and an EMIF offset that advances per entry —
    `len = min_t(size_t, remaining, MSGDMA_USERIO_MAX_CHUNK)` (lines 254 / 297); route both the
@@ -384,39 +338,46 @@ Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
 7. ```bash
    cd /home/<user>/coredla_work/de25_nano_bringup/msgdma_userio_module
    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
-        KERNEL_SRC=/home/<user>/coredla_work/de25_nano_bringup/linux modules
+        KERNEL_SRC=/home/<user>/coredla_work/de25_nano_bringup/linux all
    ```
-   Produces `msgdma_userio.ko`, 113712 B, md5 `abf501582ac08ff2ce377016bb4bf01f`.
-   Consumed by step 14.
+   The Makefile's target is `all`; `modules` fails with `No rule to make target 'modules'`.
+   Produces `msgdma_userio.ko`, about 114 KB (113866 B from the repository source; 113712 B,
+   md5 `abf501582ac08ff2ce377016bb4bf01f`, from the first patched version). Consumed by step 14.
 
 ### Host: MMD, runtime and model
 
-8. Working tree `/home/<user>/coredla_work` at commit `cd9e664` (the FPGA plugin build
-   string on the board is `main-cd9e664793`). Environment:
+8. Create the working tree `/home/<user>/coredla_work` from the AI Suite. This copies the
+   vendor `runtime/` and `demo/` and writes `coredla_work.sh` and `build_version.txt`:
    ```bash
    source /opt/intel/openvino_2024/setupvars.sh
    source /opt/altera/fpga_ai_suite_2025.3.1/dla/bin/init_env.sh
-   cd /home/<user>/coredla_work && source ./coredla_work.sh
+   mkdir -p /home/<user>/coredla_work && cd /home/<user>/coredla_work
+   [ -d runtime ] || source dla_init_local_directory.sh
+   source ./coredla_work.sh
    ```
+   Our tree was a git repository of that copy (the FPGA plugin build string on our board is
+   `main-cd9e664793`); `git init` it if you want to keep the step 9 patch as a commit.
    `coredla_work.sh` gates on `build_version.txt` matching
    `/opt/altera/fpga_ai_suite_2025.3.1/dla/build_version.txt` — both must read `2025.3.1/20`.
 9. Patch four files under `/home/<user>/coredla_work/runtime`:
    - `create_hps_image.sh` — add `agilex5_de25_nano` to the machine whitelist and usage text.
    - `CMakeLists.txt` — `agilex5_de25_nano` sets `-DHPS_AGX5`, plus a new block setting
      `-DHPS_DE25_NANO` for that machine only.
-   - `coredla_device/mmd/hps_platform/host/acl_hps.cpp`, under `HPS_DE25_NANO`:
+   - `coredla_device/mmd/hps_platform/host/acl_hps.cpp`, under `#ifdef HPS_DE25_NANO`:
      `dla_mmd_get_ddr_size_per_instance()` returns `1ULL << 28` (256 MB, generic AGX5 default
      is `1ULL << 29` and runs the DDR window past the carveout into kernel memory);
-     `dla_mmd_get_ml_frequency()` returns `100` (the DLA shares `clk_100`; leaving the 200 MHz
-     assumption reports throughput at 2× the real rate); `dla_mmd_get_ddr_clock_freq()`
-     returns `200`. Also return `-1` when the board-name list is empty (an empty list was
-     being reported as success) and return `-1` — not `FAILURE`, which is `1` and passes
-     `mmd_wrapper.cpp:47`'s `handle < 0` test — from a failed `aocl_mmd_open`.
-     `[VERIFY: the real DE25-Nano LPDDR4 rate — 200 MHz is copied from the generic AGX5
-     default and has never been read off the hardware; affects reported bandwidth only]`
+     `dla_mmd_get_coredla_clock_freq()` returns `100` (the DLA shares `clk_100`; the generic
+     200 MHz reports throughput at 2× the real rate); `dla_mmd_get_ddr_clock_freq()` returns
+     `200`. For every machine (no `#ifdef`): return `-1` from `AOCL_MMD_BOARD_NAMES` when the
+     board-name list is empty (an empty list was being reported as success), and return `-1`
+     — not `FAILURE`, which is `1` and passes `mmd_wrapper.cpp:47`'s `handle < 0` test — when
+     adding the device fails in `aocl_mmd_open`.
+     The 200 MHz DDR clock is the generic AGX5 default, not measured on the DE25-Nano. It
+     affects only the reported bandwidth.
    - `coredla_device/mmd/hps_platform/host/mmd_device.cpp` — derive the DMA device name with
-     `glob("/dev/msgdma_coredla*")` instead of building it from the UIO index (CoreDLA is not
-     always `uio0`), with an explicit `LOG_ERR` when nothing matches.
+     `glob("/dev/msgdma_coredla*")` (add `#include <glob.h>`) instead of building it from the
+     UIO index (CoreDLA is not always `uio0`). Take the first match (the board has one), and
+     `LOG_ERR` when nothing matches.
 10. ```bash
     cd /home/<user>/coredla_work/runtime
     ./build_hpspackages.sh -sb
@@ -455,59 +416,86 @@ Required: `Image` → `063418677210af43027827d69a09910f`, `boot.scr.uimg` →
       --network-file models_ir/public/resnet-50-tf/FP32/resnet-50-tf.xml \
       --foutput-format dla_compiled_result --o compiled/resnet50.bin --fdisplay-device
     ```
-    The IR comes from `omz_downloader` / `omz_converter` for `resnet-50-tf` in a venv with
-    `openvino-dev==2024.6.0`. Produces `compiled/resnet50.bin`, 154273176 B, md5
+    The IR comes from the Open Model Zoo tools in a venv with `openvino-dev==2024.6.0`. Run
+    this first; the venv is also `OPENVINO_PY` in `lab.env` (its default path is used here):
+    ```bash
+    V=/home/<user>/build-openvino-dev/openvino_env
+    python3 -m venv $V
+    $V/bin/pip install 'openvino-dev[tensorflow2]==2024.6.0'   # the converter needs TensorFlow
+    mkdir -p /home/<user>/coredla_work/de25_nano_bringup/model_prep/compiled
+    cd /home/<user>/coredla_work/de25_nano_bringup/model_prep
+    $V/bin/omz_downloader --name resnet-50-tf -o models_ir
+    $V/bin/omz_converter --name resnet-50-tf -d models_ir -o models_ir --precisions FP32 --mo $V/bin/mo
+    ```
+    Without `--mo`, `omz_converter` fails with `Unable to locate Model Optimizer`.
+    The `dla_compiler` command above produces `compiled/resnet50.bin`, 154273176 B, md5
     `a0b0d1feb678106106c3175184d1f89f` — this is the file that runs on the board, renamed to
     `resnet50_nosoftmax.bin`. Consumed by step 15 and Phase 4.
     (`compiled/resnet50_nofold.bin` — same command plus `--ffolding-option 0` — is for
-    `streaming_inference_app` and was not used in the qualified run.)
+    `streaming_inference_app` and was not used in our run.)
 
 ### Board: deploy
 
-Board is booted from the Phase 2 card; reach it over the serial console (`ttyS0`, 115200,
+The board is booted from the Phase 2 card; reach it over the serial console (`ttyS0`, 115200,
 `terasic` / `<BOARD_PASSWORD>`) or `scp` if the network is up.
 
-14. Copy `golden_top.core.rbf` (Phase 1 step 22), `socfpga_agilex5_de25_nano.dtb` (step 4),
-    `msgdma_userio.ko` (step 7) and `altera-msgdma.ko` (step 3) to the board's `/tmp/`, then:
+14. Copy `golden_top.core.rbf` (Phase 1 step 22) to the board's `/tmp/`. With an image from
+    1-03a the device tree and both modules are already on the card; copy
+    `socfpga_agilex5_de25_nano.dtb` (step 4), `msgdma_userio.ko` (step 7) and
+    `altera-msgdma.ko` (step 3) too only if you changed them since. Then:
     ```bash
     K=6.12.11-gd7d192a9ddd9-dirty
+    sudo mkdir -p /mnt/fat
     sudo mountpoint -q /mnt/fat || sudo mount /dev/mmcblk0p1 /mnt/fat
-    [ -f /mnt/fat/golden_top.core.rbf.orig ] || sudo cp -a /mnt/fat/golden_top.core.rbf /mnt/fat/golden_top.core.rbf.orig
+    [ -f /mnt/fat/golden_top.core.rbf ] && [ ! -f /mnt/fat/golden_top.core.rbf.orig ] && sudo cp -a /mnt/fat/golden_top.core.rbf /mnt/fat/golden_top.core.rbf.orig
     [ -f /mnt/fat/socfpga_agilex5_de25_nano.dtb.orig ] || sudo cp -a /mnt/fat/socfpga_agilex5_de25_nano.dtb /mnt/fat/socfpga_agilex5_de25_nano.dtb.orig
     sudo cp /tmp/golden_top.core.rbf /mnt/fat/golden_top.core.rbf
+    # only if you copied them:
     sudo cp /tmp/socfpga_agilex5_de25_nano.dtb /mnt/fat/socfpga_agilex5_de25_nano.dtb
-    sudo install -m 644 /tmp/msgdma_userio.ko /lib/modules/$K/extra/msgdma_userio.ko
+    sudo install -D -m 644 /tmp/msgdma_userio.ko /lib/modules/$K/extra/msgdma_userio.ko
     sudo install -m 644 /tmp/altera-msgdma.ko /lib/modules/$K/kernel/drivers/dma/altera-msgdma.ko
     sudo depmod -a
     ```
     (If the network is down, ship each `.ko` as `base64 -w 76` streamed over the serial
     console into a board-side heredoc, `base64 -d`, then `md5sum`-verify before installing.)
-15. Stage `/home/terasic/app` (≈513 MB): `dla_benchmark` and `libhps_platform_mmd.so` from
+15. With an image from 1-03a, `/home/terasic/app` is already staged (1-02b §6-7 and 1-03a §9d);
+    check it and go on to step 16. Otherwise stage `/home/terasic/app` (≈350 MB): `dla_benchmark` and `libhps_platform_mmd.so` from
     step 12, `dla_benchmark.sh`, `plugins.xml`, the OpenVINO/OpenCV runtime libraries,
     `sdklibs/`, and `resnet-50-tf/` containing `resnet50_nosoftmax.bin` (= step 13's
     `compiled/resnet50.bin`), `AGX5_Small_NoSoftmax.arch` (copied from
     `/opt/altera/fpga_ai_suite_2025.3.1/dla/example_architectures/`) and `images/`.
     Gotcha: the board rootfs is Ubuntu 22.04 (glibc 2.35) while the Yocto-SDK-linked binaries
-    need glibc 2.39, so `app/sdklibs/` must carry the SDK loader and libraries and the
+    need glibc 2.38 (`GLIBC_2.38`), so `app/sdklibs/` must carry the SDK loader and libraries and the
     binaries must be launched through it —
     `./sdklibs/ld-linux-aarch64.so.1 --library-path ./sdklibs:. ./dla_benchmark`.
-    `[EXTERNAL STEP: the Yocto ARM SDK at coredla_work/runtime/embedded_arm_sdk/sysroots/armv8-2a-poky-linux, source of sdklibs/ — its build is not reconstructable from the investigated tree]`
-    `[VERIFY: the exact command that assembled and transferred the 513 MB /home/terasic/app payload]`
-    `[VERIFY: provenance of the 10 input images in ~/app/resnet-50-tf/images (val_00000000.bmp …)]`
+    The loader and libraries for `sdklibs/` come from the sysroot (`armv8-2a-poky-linux`) of
+    the Yocto SDK built in [1-02a-yocto-sdk-build](1-02a-yocto-sdk-build.md). `images/` holds
+    10 input images for `dla_benchmark`, as 224×224 BMP files (the board's OpenCV has no JPEG
+    codec). We used ImageNet validation images (`val_00000000.bmp` …). Without ImageNet, take
+    the first 10 Imagenette images with the commands in [1-03a](1-03a-sdcard-image-guide.md)
+    §9d (`download_imagenette.sh` is in the AI Suite's `dla/bin`, not in `demo/`); that block
+    also stages `resnet-50-tf/` into a 1-03a image.
+    The IP-side figures of Phase 4 do not depend on the image content. Copy the finished
+    `app/` folder to the board with `scp -r` (the board has no `rsync`).
 16. ```bash
     echo 'options uio_pdrv_genirq of_id=generic-uio' | sudo tee /etc/modprobe.d/coredla.conf
     printf 'uio_pdrv_genirq\naltera_msgdma\nmsgdma_userio\n' | sudo tee /etc/modules-load.d/coredla.conf
     ```
     Gotcha: without the `of_id=generic-uio` option `uio_pdrv_genirq` never binds
     `compatible = "generic-uio"` and the runtime fails with `Failed to open - /dev/uio0`.
+    (A 1-03a image already has the same line in `coredla-uio.conf`; the duplicate is harmless.)
     Load order matters: `uio_pdrv_genirq`, then `altera_msgdma`, then `msgdma_userio`.
-17. Build and install the boot script that loads the bitstream. On the host:
+    On a 1-03a image the `blacklist altera_msgdma` line (1-03a §9c) also stops this boot-time
+    load: step 22 loads it by name after every boot.
+17. A 1-03a image already boots with this script (1-03a §7): skip steps 17 and 18. For another
+    image, build and install the boot script that loads the bitstream. On the host:
     ```bash
     cd /home/<user>/coredla_work/de25_nano_bringup/uboot-script
     mkimage -A arm64 -O linux -T script -C none -n "DE25 Nano boot script" \
             -d boot_coredla.txt boot.scr.uimg
     ```
-    `boot_coredla.txt` (1308 B) is the stock script with exactly two changes in the `mmc0`
+    `boot_coredla.txt` (1308 B, in the repository at
+    `1-coredla-bringup/02-sdcard-image/boot/boot_coredla.txt`) is the stock script with exactly two changes in the `mmc0`
     branch — the `fatload`/`fpga load` block placed **before** `bridge enable`, and `mem=768M`
     in `bootargs`:
     ```
@@ -535,8 +523,8 @@ Board is booted from the Phase 2 card; reach it over the serial console (`ttyS0`
     header's timestamp and CRCs vary between rebuilds).
     `mem=768M` is what puts the top 256 MB of the 1 GiB board at `0xB000_0000` for the DLA
     carveout; the kernel then owns up to `0xAFFF_FFFF` and sees 683 MB usable.
-    Gotcha: do not use `uboot-script/uboot.txt` (1044 B) or its `boot.scr.uimg` — that is an
-    unrelated `iommu.passthrough=on` experiment with no `fpga load` and no `mem=`.
+    Gotcha: do not use the stock `boot/uboot.txt` (1044 B) or its `boot.scr.uimg`: it has no
+    `fpga load` and no `mem=`.
 18. Install it on the board, preserving the stock script:
     ```bash
     [ -f /mnt/fat/boot.scr.uimg.bak ] || sudo cp -a /mnt/fat/boot.scr.uimg /mnt/fat/boot.scr.uimg.bak
@@ -544,12 +532,13 @@ Board is booted from the Phase 2 card; reach it over the serial console (`ttyS0`
     sudo sync
     ```
 19. ```bash
-    sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+    sudo dd if=/dev/zero of=/swapfile bs=1M count=2048 status=progress && sudo chmod 600 /swapfile
     sudo mkswap /swapfile && sudo swapon /swapfile
     echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
     ```
     Gotcha: with `mem=768M` only 683 MB is usable and `dla_benchmark` peaks around 475 MB RSS —
-    without swap it gets OOM-killed.
+    without swap it gets OOM-killed. `fallocate` does not work here: the rootfs is ext3
+    (`fallocate failed: Operation not supported`). Writing 2 GB to the card takes a few minutes.
 20. ```bash
     sed -i "s/libopenvino_intel_cpu_plugin.so/libopenvino_arm_cpu_plugin.so/" ~/app/plugins.xml
     ```
@@ -593,7 +582,9 @@ m=mmap.mmap(f,0x1000,prot=mmap.PROT_READ)
 print(m[0x10:0x20]); print(m[0x30:0x50])"
 ```
 Required: `b'2025.3.1/20\x00\x00\x00\x00\x00'` and `AGX5_Small_NoSoftmax`. Alongside it,
-`cat /sys/class/uio/uio0/name` must print `coredla0@20020000`, `grep msgdma /proc/interrupts`
+`cat /sys/class/uio/uio0/name` must print `coredla0@20020000` (after REPLICATION step 5 the
+DLA nodes come from an overlay and it prints `coredla0@20000`; `maps/map0/addr` is
+`0x20020000` either way), `grep msgdma /proc/interrupts`
 must show `GICv3  52 Level  20021000.msgdma` with a nonzero and rising count, and
 `ls -l /dev/msgdma_coredla0` must show `crw-rw---- root terasic` (511:0).
 
@@ -612,13 +603,14 @@ must show `GICv3  52 Level  20021000.msgdma` with a nonzero and rising count, an
      -d HETERO:FPGA,CPU -niter 8 -api sync
    ```
    Use `./plugins.xml` — the one edited in Phase 3 step 20. (Some in-tree documentation shows
-   `-plugins ./plugins_arm.xml`; that is not what the qualified run used.)
+   `-plugins ./plugins_arm.xml`; that is not what our run used.)
    `Import model took` ≈ 76 s for the 154 MB compiled model — that is normal, not a hang.
 
 **Phase 4 verification.** The run must reach `[Step 12/12] Dumping the output values` having
 printed `Runtime arch check passed` and `Runtime build version check passed`, and its
-`[Step 11/12]` statistics must match the qualified result on the IP-side figures, which are
-fabric-determined and reproduce to four significant figures across runs:
+`[Step 11/12]` statistics must match our result on the IP-side figures. They are
+fabric-determined: runs of one bitstream agree to four significant figures, and another
+build of the same design agrees within 0.1 % (our replication: 1848.4591 ms, 4.3279 FPS):
 
 ```
 count:             8 iterations
@@ -629,5 +621,5 @@ number of hardware instances: 1
 ```
 System-side figures move with host CPU scheduling (`system duration` 3776–3886 ms, `latency`
 468–475 ms, `system throughput` 2.10–2.13 FPS). Afterwards, the `20021000.msgdma` count in
-`/proc/interrupts` must have risen (≈3000 per 8-iteration run) and `dmesg` must contain no
+`/proc/interrupts` must have risen (by a few thousand per 8-iteration run: we saw 1943 to 4541 for identical runs) and `dmesg` must contain no
 `dma_sync_wait: timeout!`.

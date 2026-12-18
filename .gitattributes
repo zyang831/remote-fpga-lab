@@ -1,9 +1,10 @@
-# Files run or sourced by bash/systemd must stay LF even on a Windows checkout
-# (core.autocrlf=true turns them CRLF and bash then reads "value\r").
-*.sh                                       text eol=lf
-lab.env                                    text eol=lf
-*.service                                  text eol=lf
-*.timer                                    text eol=lf
-2-remote-lab/04-board-services/coredla-model    text eol=lf
-2-remote-lab/04-board-services/coredla-runtime  text eol=lf
-2-remote-lab/04-board-services/fpga-reconfig    text eol=lf
+# Every text file stays LF, also on a Windows checkout with core.autocrlf=true.
+# CRLF breaks this repository in many places: bash reads "value\r", `git apply`
+# rejects the kernel patches, U-Boot script lines end in \r, model names gain \r.
+* text=auto eol=lf
+*.jpg  binary
+*.png  binary
+*.bin  binary
+*.ipynb text eol=lf
+# Python csv writes CRLF rows: the published data keeps its bytes.
+*.csv  -text

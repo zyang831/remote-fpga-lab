@@ -27,4 +27,14 @@ How to run them, and what to set up first, is in [REPLICATION.md](../../docs/REP
 
 ## Shared code
 
-`harness.py` holds what the run scripts share: the `Lab` class that drives the backend, the board helpers and the CSV writer. `python3 harness.py env` and `python3 harness.py offset` record the environment and the board-PC clock offset.
+`harness.py` holds what the run scripts share: the `Lab` class that drives the backend, the board helpers and the CSV writer. `python3 harness.py env` and `python3 harness.py offset` record the environment and the board-PC clock offset. They need `python3` with `requests` (Ubuntu: `sudo apt install python3-requests`).
+
+## Your own runs
+
+`data/` holds our published results. The scripts write there by default, so a rerun overwrites them. Set `DATA_DIR` first; `harness.py`, every `run_*.py` and `analyze_flags.py` read it:
+
+```bash
+export DATA_DIR=~/lab-runs
+python3 harness.py env          # writes $DATA_DIR/env.md, which the run scripts read
+python3 run_D2b.py model 5      # writes $DATA_DIR/D2b-model/
+```

@@ -2,7 +2,7 @@
 
 This repository holds the code, configuration, models, data and measurement scripts for a remote FPGA lab. Students reprogram a Terasic DE25-Nano board with their own bitstreams, and retrain its image classifier, over the network. Each change reaches the board as a Mender OTA update. A FastAPI lab backend and a web UI run the sessions.
 
-**Start with [`docs/REPLICATION.md`](docs/REPLICATION.md).** It gives the build order and the checks.
+**Start with [`docs/REPLICATION.md`](docs/REPLICATION.md).** It gives the build order and the checks. To let an AI agent do the setup, see [`docs/AGENT_SETUP.md`](docs/AGENT_SETUP.md).
 
 Some files cannot be published: bitstreams, compiled graphs, the vendor runtime and the base SD image. [`docs/NOT_INCLUDED.md`](docs/NOT_INCLUDED.md) lists them with hashes and tells you how to rebuild each one.
 

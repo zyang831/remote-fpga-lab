@@ -4,7 +4,7 @@ Everything after Part 1 check 2: the inference server, the models, the board ser
 
 | folder | contents | guide |
 |---|---|---|
-| [`01-dla-server/`](01-dla-server/README.md) | inference server that runs on the board | [1-03a-runtime-build](../docs/guides/1-coredla-bringup/1-03a-runtime-build.md) |
+| [`01-dla-server/`](01-dla-server/README.md) | inference server that runs on the board | [1-02b-runtime-build](../docs/guides/1-coredla-bringup/1-02b-runtime-build.md) |
 | [`02-models/`](02-models/README.md) | the fruit and flag models as OpenVINO IR | REPLICATION step 4 |
 | [`03-training/`](03-training/README.md) | train, export and compile your own classifier | its README |
 | [`04-board-services/`](04-board-services/README.md) | systemd units, Mender update modules and overlays for the board | its README |

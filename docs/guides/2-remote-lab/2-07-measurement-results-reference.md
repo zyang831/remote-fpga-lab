@@ -75,7 +75,7 @@ A replication on a different Agilex 5 board, or on any SoC-FPGA board with a Lin
 
 ### 2.3 What a third party must supply
 
-The repository does not contain (gitignored): `*.rbf`, `*.bin`, `*.mender`, `build/`, `2-remote-lab/03-training/data/`, `2-remote-lab/03-training/runs/`. To replicate you must:
+The repository does not contain (gitignored): `*.rbf`, `*.mender`, `build/`, the compiled `graph.bin` in `2-remote-lab/02-models/*/`, `2-remote-lab/03-training/data/`, `2-remote-lab/03-training/runs/`. (The IR weights `model.bin` are in the repository.) To replicate you must:
 
 1. Obtain the CoreDLA reference design for the DE25-Nano and build `dla_small_sb20480.core.rbf` plus the overlay (`2-remote-lab/04-board-services/overlay_dla.dts`; `docs/archive/CAMERA_MIGRATION_PLAN.md` has the build notes), or use any working CoreDLA Agilex 5 design with a camera path.
 2. Supply **three student-style bitstreams**: fabric-only `.core.rbf` files for the board, each at least 1 MiB and starting with the 8 bytes `95 48 29 62 50 00 00 00`. We used `led-bouncing`, `led-johnson` and `ghrd` (artifact sizes 1,506,816 / 1,500,672 / 1,395,712 B). Any three valid designs of 0.8–1.5 MB will do. The device-tree overlay the lab applies with them was `lab-backend/assets/my_overlay.dtb`. Build it from `2-remote-lab/04-board-services/overlay_ghrd.dts` (see `2-remote-lab/05-ota-artifacts/README.md`).

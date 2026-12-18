@@ -1,8 +1,12 @@
 """Measurement harness for DATA_TODO runs.
 
 python3 harness.py selfcheck   # stats + CSV round-trip asserts
-python3 harness.py env         # write data/env.md (auto facts + manual TODO list)
-python3 harness.py offset [N]  # board-minus-PC clock offset, appended to data/env.md
+python3 harness.py env         # write $DATA_DIR/env.md (auto facts + manual TODO list)
+python3 harness.py offset [N]  # board-minus-PC clock offset, appended to $DATA_DIR/env.md
+
+DATA_DIR defaults to data/ next to this file, which holds our published results: set it
+(export DATA_DIR=~/my-runs) before env, offset and every run script to keep them.
+Needs python3 with requests (Ubuntu: apt install python3-requests).
 
 Use from a script:
     with Series("D2-model-switch", env_id) as s:          # data/<item>/runs.csv, raw/
@@ -15,7 +19,7 @@ import csv, hashlib, math, os, statistics as st, subprocess, sys, time, tracebac
 import requests
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data")
+DATA = os.environ.get("DATA_DIR") or os.path.join(HERE, "data")
 COLS = ["index", "input", "sha256", "result", "seconds", "env", "warmup"]
 # The backend's modules (mender_client, config) and the repo's lab.env, via labenv.
 BACKEND_DIR = os.path.normpath(os.path.join(HERE, "..", "06-backend"))
@@ -235,7 +239,7 @@ def env_report():
     add("OpenVINO (lab PC)", sh("ls /opt/intel | tr '\\n' ' '"))
     add("Quartus", sh("quartus_sh --version | sed -n 2p"))
     add("board kernel / OS", sh("uname -r; . /etc/os-release; echo $PRETTY_NAME", ssh=True).replace("\n", " / "))
-    add("board artifact_name", sh("grep artifact_name /etc/mender/artifact_info", ssh=True))
+    add("board live model", sh("head -1 /var/lib/dla/model/name", ssh=True))  # module images only: no rootfs artifact_name
     add("board Mender client", sh("mender-update --version 2>&1 | head -1", ssh=True))
     L += ["", "## Manual (fill before first reported run)", "",
           "- [ ] FPGA AI Suite version (board /opt/dla is root-only; read from the build tree)",

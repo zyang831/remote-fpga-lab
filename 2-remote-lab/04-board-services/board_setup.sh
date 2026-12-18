@@ -5,6 +5,9 @@
 # Idempotent. Reboot afterwards (base dtb + boot script change).
 set -eu
 cd "$(dirname "$0")"
+# The FAT boot partition: bitstream source and boot files (sections 2 and 3).
+mkdir -p /mnt/fat
+mountpoint -q /mnt/fat || mount /dev/mmcblk0p1 /mnt/fat
 
 # 1. Mender client (mender-client4 = mender-auth + mender-update 5.x).
 if ! command -v mender-update >/dev/null; then

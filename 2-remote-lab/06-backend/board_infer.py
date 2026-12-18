@@ -20,7 +20,7 @@ async def _ssh(script: str, stdin: bytes | None = None, timeout: float = 20.0) -
     proc = await asyncio.create_subprocess_exec(
         "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
         # Multiplex: the handshake is ~0.5 s of a ~0.9 s round trip otherwise.
-        "-o", "ControlMaster=auto", "-o", "ControlPersist=120", "-o", f"ControlPath={config.UPLOADS_DIR}/.ssh-%C",
+        "-o", "ControlMaster=auto", "-o", "ControlPersist=120", "-o", f"ControlPath={config.SSH_CONTROL_PATH}",
         config.BOARD_SSH, script,
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
     )
@@ -76,7 +76,7 @@ async def live_stream():
     d = shlex.quote(config.BOARD_MODEL_DIR)
     proc = await asyncio.create_subprocess_exec(
         "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
-        "-o", "ControlMaster=auto", "-o", "ControlPersist=120", "-o", f"ControlPath={config.UPLOADS_DIR}/.ssh-%C",
+        "-o", "ControlMaster=auto", "-o", "ControlPersist=120", "-o", f"ControlPath={config.SSH_CONTROL_PATH}",
         config.BOARD_SSH, f"python3 -c {shlex.quote(_LIVE_STREAM)} {s}/results {d}/name",
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         limit=1 << 20,

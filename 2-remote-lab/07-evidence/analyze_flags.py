@@ -1,11 +1,15 @@
 """D5: board vs CPU-reference flag classification (ticket 04).
 
-Python: ~/build-openvino-dev/openvino_env/bin/python (has openvino 2024.6, cv2, PIL).
+Python: board and compare need only Pillow: use the backend venv,
+2-remote-lab/06-backend/.venv/bin/python. cpu also needs openvino 2024.6, opencv-python and numpy.
 
-  analyze_flags.py cpu     [--resize pil|cv] [--set flag]   CPU run -> data/D5-flag/cpu_<resize>.csv
-  analyze_flags.py board   [--set flag]                     BOARD ONLY (ssh): -> data/D5-flag/board.csv
-  analyze_flags.py compare BOARD.csv CPU.csv [--tie 0.10]   -> data/D5-flag/per_image.csv + report
+  analyze_flags.py cpu     [--resize pil|cv] [--set flag] [--out DIR]  CPU run -> DIR/cpu_<resize>.csv
+  analyze_flags.py board   [--set flag] [--out DIR]       BOARD ONLY (ssh): -> DIR/board.csv
+  analyze_flags.py compare BOARD.csv CPU.csv [--tie 0.10] [--out DIR]  -> DIR/per_image.csv + report
   analyze_flags.py selfcheck
+
+DIR defaults to $DATA_DIR/D5-flag, else data/D5-flag (the published results): set DATA_DIR or --out to keep them.
+Images: 2-remote-lab/03-training/flag-images for flag (tracked), else demo-images/<set>.
 
 Row format of board.csv / cpu.csv: filename,true,top1,top5   top5 = "label:prob|label:prob|..."
 (prob is the softmax output baked into the graph; margin = top1 - top2 prob).
@@ -23,9 +27,13 @@ Precision: CPU reference is FP32; the FPGA part of the board graph runs FP16 (Co
 import csv, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "data", "D5-flag")
+OUT = os.path.join(os.environ.get("DATA_DIR") or os.path.join(HERE, "data"), "D5-flag")
 DEMO = os.path.normpath(os.path.join(HERE, "..", ".."))  # repo root
 SPOOL = "/var/lib/dla/spool"
+
+
+def images(name):
+    return f"{DEMO}/2-remote-lab/03-training/flag-images" if name == "flag" else f"{DEMO}/demo-images/{name}"
 
 
 def truth(fname): return fname.rsplit("_", 1)[0]
@@ -60,9 +68,9 @@ def cmd_cpu(name, resize):
     path = f"{OUT}/cpu_{resize}.csv"
     with open(path, "w", newline="") as f:
         w = csv.writer(f); w.writerow(["filename", "true", "top1", "top5"])
-        for fn in sorted(os.listdir(f"{DEMO}/demo-images/{name}")):
+        for fn in sorted(os.listdir(images(name))):
             if not fn.endswith(".jpg"): continue
-            p = m(load_deploy(f"{DEMO}/demo-images/{name}/{fn}", resize))[0][0]
+            p = m(load_deploy(f"{images(name)}/{fn}", resize))[0][0]
             top = np.argsort(-p)[:5]
             w.writerow([fn, truth(fn), cls[top[0]], enc([(cls[i], float(p[i])) for i in top])])
     print("wrote", path)
@@ -83,8 +91,8 @@ def cmd_board(name, board="terasic@coredla"):
     path = f"{OUT}/board.csv"
     with open(path, "w", newline="") as f:
         w = csv.writer(f); w.writerow(["filename", "true", "top1", "top5"])
-        for n, fn in enumerate(sorted(x for x in os.listdir(f"{DEMO}/demo-images/{name}") if x.endswith(".jpg"))):
-            png = io.BytesIO(); Image.open(f"{DEMO}/demo-images/{name}/{fn}").convert("RGB").save(png, format="PNG")
+        for n, fn in enumerate(sorted(x for x in os.listdir(images(name)) if x.endswith(".jpg"))):
+            png = io.BytesIO(); Image.open(f"{images(name)}/{fn}").convert("RGB").save(png, format="PNG")
             t = f"d5-{n}.png"
             res = json.loads(ssh(
                 f"cat > {SPOOL}/inbox/.{t}; mv {SPOOL}/inbox/.{t} {SPOOL}/inbox/{t}; i=0; "
@@ -159,6 +167,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
     c = a[0] if a else ""
+    OUT = opt("--out", OUT)
     if c == "selfcheck": selfcheck()
     elif c == "cpu": cmd_cpu(opt("--set", "flag"), opt("--resize", "cv"))
     elif c == "board": cmd_board(opt("--set", "flag"))
