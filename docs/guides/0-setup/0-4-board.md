@@ -58,7 +58,7 @@ The script asks `run it? [y/N]` before each step. Add `--yes` to skip the questi
 2. Push `aicpkg.tgz` through the serial line and check its md5. A mismatch stops the script.
 3. Install the driver, switch the dongle from fake CD-ROM mode to Wi-Fi mode, load the driver. This uses `sudo` on the board.
 4. Join your Wi-Fi with `nmcli` and ping `1.1.1.1`.
-5. Set the board clock from the lab PC, and install `curl` and `openssh-server`. The stock board starts in 2023 and HTTPS downloads fail until the clock is right.
+5. Set the board clock from the lab PC, and install `curl`, `openssh-server` and `eject` (the dongle rule from step 3 runs `eject` to switch the dongle to Wi-Fi at every power-on). The stock board starts in 2023 and HTTPS downloads fail until the clock is right.
 6. Add your public key to `~/.ssh/authorized_keys`.
 
 At the end it prints the board's IP, tests SSH, and prints a line like:

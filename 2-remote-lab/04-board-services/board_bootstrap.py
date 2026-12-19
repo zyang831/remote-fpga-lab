@@ -128,7 +128,7 @@ def main(argv=None):
     now = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
     check(c.run(f"sudo date -u -s '{now}'"), "set clock")
     sudo_auth()   # the clock jump invalidates sudo's cached credentials
-    check(c.run("sudo apt-get update -qq && sudo apt-get install -y -qq curl openssh-server", 300), "apt-get install")
+    check(c.run("sudo apt-get update -qq && sudo apt-get install -y -qq curl openssh-server eject", 300), "apt-get install")
 
     step(f"install SSH key {a.pubkey}")
     key = a.pubkey.read_text().strip()
